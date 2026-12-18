@@ -93,6 +93,12 @@ Install the plugin as below.
     pip install pytest-twisted
 
 
+Twisted itself is not installed by that command. Install Twisted in
+environments that run Twisted tests. If this plugin is installed where
+Twisted is not, pytest still starts: pytest-twisted warns once and does
+not run Twisted tests, so other projects on that interpreter keep working.
+
+
 Using the plugin
 ================
 
