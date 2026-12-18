@@ -12,7 +12,7 @@ import textwrap
 import pytest
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_SRC = os.path.join(_REPO_ROOT, "src")
+_SRC = os.path.join(_REPO_ROOT, 'src')
 _TIMEOUT_SECONDS = 60
 _SKIPPED_PLUGIN = "Twisted is not installed, so pytest-twisted is skipped"
 
@@ -49,13 +49,13 @@ def _child_env(blocker=None):
     if blocker is not None:
         parts.append(str(blocker))
     parts.append(_SRC)
-    current = os.environ.get("PYTHONPATH")
+    current = os.environ.get('PYTHONPATH')
     if current:
         parts.append(current)
     env = os.environ.copy()
-    env["PYTHONPATH"] = os.pathsep.join(parts)
-    env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
-    env.pop("PYTEST_ADDOPTS", None)
+    env['PYTHONPATH'] = os.pathsep.join(parts)
+    env['PYTEST_DISABLE_PLUGIN_AUTOLOAD'] = "1"
+    env.pop('PYTEST_ADDOPTS', None)
     return env
 
 
@@ -71,11 +71,11 @@ def _run(args, cwd, env):
     )
     communicate_kwargs = {}
     if sys.version_info >= (3, 3):
-        communicate_kwargs["timeout"] = _TIMEOUT_SECONDS
+        communicate_kwargs['timeout'] = _TIMEOUT_SECONDS
     try:
         stdout, stderr = proc.communicate(**communicate_kwargs)
     except Exception as exc:
-        timeout_expired = getattr(subprocess, "TimeoutExpired", ())
+        timeout_expired = getattr(subprocess, 'TimeoutExpired', ())
         if timeout_expired and isinstance(exc, timeout_expired):
             proc.kill()
             stdout, stderr = proc.communicate()
@@ -168,7 +168,14 @@ def test_empty_collect_only_is_not_an_internal_error(tmpdir):
     blocker = _blocker(tmpdir)
     _write(tmpdir.join("pytest.ini"), "[pytest]\n")
     code, stdout, stderr = _run(
-        ["-m", "pytest", "-p", "pytest_twisted", "-q", "--collect-only"],
+        [
+            "-m",
+            "pytest",
+            "-p",
+            "pytest_twisted",
+            "-q",
+            "--collect-only",
+        ],
         cwd=str(tmpdir),
         env=_child_env(blocker),
     )
