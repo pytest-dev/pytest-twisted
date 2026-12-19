@@ -10,9 +10,51 @@ import decorator
 import greenlet
 import pytest
 
-from twisted.internet import defer, error
-from twisted.internet.threads import blockingCallFromThread
-from twisted.python import failure
+
+def _twisted_is_absent():
+    """Return True when Twisted is not installed or its import is blocked."""
+    if 'twisted' in sys.modules and sys.modules['twisted'] is None:
+        return True
+
+    try:
+        import importlib.util as importlib_util
+    except ImportError:
+        importlib_util = None
+
+    if importlib_util is not None and hasattr(importlib_util, 'find_spec'):
+        try:
+            spec = importlib_util.find_spec('twisted')
+        except (ImportError, ValueError):
+            return True
+        return spec is None
+
+    try:
+        import imp
+
+        imp.find_module('twisted')
+    except ImportError:
+        return True
+    return False
+
+
+# Importing this package is a request for Twisted support.  Keep the failure
+# explicit when Twisted is absent, and surface the original error when Twisted
+# is present but cannot be imported.
+_twisted_missing = False
+try:
+    from twisted.internet import defer, error
+    from twisted.internet.threads import blockingCallFromThread
+    from twisted.python import failure
+except ImportError:
+    if not _twisted_is_absent():
+        raise
+    _twisted_missing = True
+
+if _twisted_missing:
+    raise ImportError(
+        "pytest-twisted requires Twisted. Install Twisted to import "
+        "pytest_twisted."
+    )
 
 if sys.version_info[0] == 3:
     from pytest_twisted.three import (
