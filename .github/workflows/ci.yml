@@ -142,7 +142,7 @@ jobs:
             docker: "3.11"
             implementation: cpython
             major: 3
-            pyside2: false
+            pyside2: unavailable
           - name: CPython 3.12
             tox: py312
             major-dot-minor: "3.12"
@@ -150,7 +150,7 @@ jobs:
             docker: "3.12"
             implementation: cpython
             major: 3
-            pyside2: false
+            pyside2: unavailable
           - name: CPython 3.13
             tox: py313
             major-dot-minor: "3.13"
@@ -158,7 +158,7 @@ jobs:
             docker: "3.13"
             implementation: cpython
             major: 3
-            pyside2: false
+            pyside2: unavailable
           - name: CPython 3.14
             tox: py314
             major-dot-minor: "3.14"
@@ -166,7 +166,7 @@ jobs:
             docker: "3.14"
             implementation: cpython
             major: 3
-            pyside2: false
+            pyside2: unavailable
           - name: CPython 3.15
             tox: py315
             major-dot-minor: "3.15"
@@ -174,7 +174,7 @@ jobs:
             docker: "3.15"
             implementation: cpython
             major: 3
-            pyside2: false
+            pyside2: unavailable
           - name: CPython 3.16 preview
             tox: py316
             major-dot-minor: "3.16"
@@ -182,7 +182,7 @@ jobs:
             docker: "3.16"
             implementation: cpython
             major: 3
-            pyside2: false
+            pyside2: unavailable
             preview: true
 # disabled due to installation failures
 # https://github.com/pytest-dev/pytest-twisted/pull/157
@@ -275,7 +275,7 @@ jobs:
               tox: pyside2
           # PySide2 packages require Python <3.11.
           - python:
-              pyside2: false
+              pyside2: unavailable
             reactor:
               tox: pyside2
           # Run the prerelease with the default and asyncio reactors on Linux.
