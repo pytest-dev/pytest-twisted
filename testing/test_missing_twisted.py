@@ -13,7 +13,7 @@ import textwrap
 import pytest
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_SRC = os.path.join(_REPO_ROOT, "src")
+_SRC = os.path.join(_REPO_ROOT, 'src')
 _TIMEOUT_SECONDS = 60
 _NOTICE = "Twisted is not installed"
 _REQUIRES_TWISTED = "requires Twisted"
@@ -187,15 +187,15 @@ def _pytest11_plugin_names():
     if distributions is not None:
         for dist in distributions():
             entry_points = dist.entry_points
-            if hasattr(entry_points, "select"):
-                selected = entry_points.select(group="pytest11")
+            if hasattr(entry_points, 'select'):
+                selected = entry_points.select(group='pytest11')
             elif isinstance(entry_points, dict):
-                selected = entry_points.get("pytest11", [])
+                selected = entry_points.get('pytest11', [])
             else:
                 selected = [
                     ep
                     for ep in entry_points
-                    if getattr(ep, "group", None) == "pytest11"
+                    if getattr(ep, 'group', None) == 'pytest11'
                 ]
             for ep in selected:
                 names.add(ep.name)
@@ -203,7 +203,7 @@ def _pytest11_plugin_names():
 
     import pkg_resources
 
-    for ep in pkg_resources.iter_entry_points("pytest11"):
+    for ep in pkg_resources.iter_entry_points('pytest11'):
         names.add(ep.name)
     return names
 
@@ -224,14 +224,14 @@ def _child_env(tmpdir, blocker=None, extra_path=None):
         parts.append(str(extra_path))
     parts.append(str(_write_distinfo(tmpdir)))
     parts.append(_SRC)
-    current = os.environ.get("PYTHONPATH")
+    current = os.environ.get('PYTHONPATH')
     if current:
         parts.append(current)
     env = os.environ.copy()
-    env["PYTHONPATH"] = os.pathsep.join(parts)
-    env.pop("PYTEST_DISABLE_PLUGIN_AUTOLOAD", None)
-    env.pop("PYTEST_ADDOPTS", None)
-    env.pop("PYTEST_PLUGINS", None)
+    env['PYTHONPATH'] = os.pathsep.join(parts)
+    env.pop('PYTEST_DISABLE_PLUGIN_AUTOLOAD', None)
+    env.pop('PYTEST_ADDOPTS', None)
+    env.pop('PYTEST_PLUGINS', None)
     return env
 
 
@@ -248,11 +248,11 @@ def _run(args, cwd, env):
     )
     communicate_kwargs = {}
     if sys.version_info >= (3, 3):
-        communicate_kwargs["timeout"] = _TIMEOUT_SECONDS
+        communicate_kwargs['timeout'] = _TIMEOUT_SECONDS
     try:
         stdout, stderr = proc.communicate(**communicate_kwargs)
     except Exception as exc:
-        timeout_expired = getattr(subprocess, "TimeoutExpired", ())
+        timeout_expired = getattr(subprocess, 'TimeoutExpired', ())
         if timeout_expired and isinstance(exc, timeout_expired):
             proc.kill()
             stdout, stderr = proc.communicate()
@@ -273,11 +273,11 @@ def _run_python(args, cwd, env):
     )
     communicate_kwargs = {}
     if sys.version_info >= (3, 3):
-        communicate_kwargs["timeout"] = _TIMEOUT_SECONDS
+        communicate_kwargs['timeout'] = _TIMEOUT_SECONDS
     try:
         stdout, stderr = proc.communicate(**communicate_kwargs)
     except Exception as exc:
-        timeout_expired = getattr(subprocess, "TimeoutExpired", ())
+        timeout_expired = getattr(subprocess, 'TimeoutExpired', ())
         if timeout_expired and isinstance(exc, timeout_expired):
             proc.kill()
             stdout, stderr = proc.communicate()

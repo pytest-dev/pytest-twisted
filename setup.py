@@ -12,10 +12,10 @@ setuptools.setup(
     author="Ralf Schmitt, Kyle Altendorf, Victor Titor",
     author_email="sda@fstab.net",
     url="https://github.com/pytest-dev/pytest-twisted",
-    packages=setuptools.find_packages("src"),
-    package_dir={"": "src"},
+    packages=setuptools.find_packages('src'),
+    package_dir={'': 'src'},
     py_modules=["pytest_twisted_plugin"],
-    python_requires=">=2.7,!=3.0.*,!=3.1.*,!=3.2.*,!=3.3.*,!=3.4.*,!=3.5.*",
+    python_requires='>=2.7,!=3.0.*,!=3.1.*,!=3.2.*,!=3.3.*,!=3.4.*,!=3.5.*',
     install_requires=["greenlet", "pytest>=2.3", "decorator"],
     extras_require={
         "dev": ["pre-commit", "black"],

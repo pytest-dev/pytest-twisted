@@ -13,7 +13,7 @@ import pytest
 
 def _twisted_is_absent():
     """Return True when Twisted is not installed or its import is blocked."""
-    if "twisted" in sys.modules and sys.modules["twisted"] is None:
+    if 'twisted' in sys.modules and sys.modules['twisted'] is None:
         return True
 
     try:
@@ -21,9 +21,9 @@ def _twisted_is_absent():
     except ImportError:
         importlib_util = None
 
-    if importlib_util is not None and hasattr(importlib_util, "find_spec"):
+    if importlib_util is not None and hasattr(importlib_util, 'find_spec'):
         try:
-            spec = importlib_util.find_spec("twisted")
+            spec = importlib_util.find_spec('twisted')
         except (ImportError, ValueError):
             return True
         return spec is None
@@ -31,7 +31,7 @@ def _twisted_is_absent():
     try:
         import imp
 
-        imp.find_module("twisted")
+        imp.find_module('twisted')
     except ImportError:
         return True
     return False
@@ -73,7 +73,7 @@ class UnrecognizedCoroutineMarkError(Exception):
     @classmethod
     def from_mark(cls, mark):
         return cls(
-            "Coroutine wrapper mark not recognized: {}".format(repr(mark)),
+            'Coroutine wrapper mark not recognized: {}'.format(repr(mark)),
         )
 
 
@@ -81,7 +81,7 @@ class AsyncGeneratorFixtureDidNotStopError(Exception):
     @classmethod
     def from_generator(cls, generator):
         return cls(
-            "async fixture did not stop: {}".format(generator),
+            'async fixture did not stop: {}'.format(generator),
         )
 
 
@@ -89,7 +89,7 @@ class AsyncFixtureUnsupportedScopeError(Exception):
     @classmethod
     def from_scope(cls, scope):
         return cls(
-            "Unsupported scope {0!r} used for async fixture".format(scope)
+            'Unsupported scope {0!r} used for async fixture'.format(scope)
         )
 
 
@@ -107,7 +107,7 @@ def _deprecate(deprecated, recommended):
         @functools.wraps(f)
         def wrapper(*args, **kwargs):
             warnings.warn(
-                "{deprecated} has been deprecated, use {recommended}".format(
+                '{deprecated} has been deprecated, use {recommended}'.format(
                     deprecated=deprecated,
                     recommended=recommended,
                 ),
@@ -163,11 +163,8 @@ def decorator_apply(dec, func):
     https://github.com/micheles/decorator/blob/55a68b5ef1951614c5c37a6d201b1f3b804dbce6/docs/documentation.md#dealing-with-third-party-decorators
     """
     return decorator.FunctionMaker.create(
-        func,
-        "return decfunc(%(signature)s)",
-        dict(decfunc=dec(func)),
-        __wrapped__=func,
-    )
+        func, 'return decfunc(%(signature)s)',
+        dict(decfunc=dec(func)), __wrapped__=func)
 
 
 class DecoratorArgumentsError(Exception):
@@ -175,21 +172,19 @@ class DecoratorArgumentsError(Exception):
 
 
 def repr_args_kwargs(*args, **kwargs):
-    arguments = ", ".join(
-        itertools.chain(
-            (repr(x) for x in args),
-            ("{}={}".format(k, repr(v)) for k, v in kwargs.items()),
-        )
-    )
+    arguments = ', '.join(itertools.chain(
+        (repr(x) for x in args),
+        ('{}={}'.format(k, repr(v)) for k, v in kwargs.items())
+    ))
 
-    return "({})".format(arguments)
+    return '({})'.format(arguments)
 
 
 def _positional_not_allowed_exception(*args, **kwargs):
     arguments = repr_args_kwargs(*args, **kwargs)
 
     return DecoratorArgumentsError(
-        "Positional decorator arguments not allowed: {}".format(arguments),
+        'Positional decorator arguments not allowed: {}'.format(arguments),
     )
 
 
@@ -233,7 +228,7 @@ def inlineCallbacks(f):
     for which they dropped support in 4.0 and now they skip.
     """
     decorated = decorator_apply(defer.inlineCallbacks, f)
-    _set_mark(o=decorated, mark="inline_callbacks_test")
+    _set_mark(o=decorated, mark='inline_callbacks_test')
 
     return decorated
 
@@ -246,7 +241,7 @@ def ensureDeferred(f):
     Unlike @inlineCallbacks, @ensureDeferred must not be applied here since it
     would call and schedule the test function.
     """
-    _set_mark(o=f, mark="async_test")
+    _set_mark(o=f, mark='async_test')
 
     return f
 
@@ -259,9 +254,9 @@ def init_twisted_greenlet():
         if not isinstance(threading.current_thread(), threading._MainThread):
             warnings.warn(
                 (
-                    "Will not attempt to block Twisted signal configuration"
-                    " since we are not running in the main thread.  See"
-                    " https://github.com/pytest-dev/pytest-twisted/issues/153."
+                    'Will not attempt to block Twisted signal configuration'
+                    ' since we are not running in the main thread.  See'
+                    ' https://github.com/pytest-dev/pytest-twisted/issues/153.'
                 ),
                 RuntimeWarning,
             )
@@ -305,9 +300,9 @@ def _marked_async_fixture(mark):
         try:
             scope = args[0]
         except IndexError:
-            scope = kwargs.get("scope", "function")
+            scope = kwargs.get('scope', 'function')
 
-        if scope not in ["function", "module"]:
+        if scope not in ['function', 'module']:
             # TODO: handle...
             #       - class
             #       - package
@@ -329,9 +324,9 @@ def _marked_async_fixture(mark):
     return fixture
 
 
-_mark_attribute_name = "_pytest_twisted_mark"
-async_fixture = _marked_async_fixture("async_fixture")
-async_yield_fixture = _marked_async_fixture("async_yield_fixture")
+_mark_attribute_name = '_pytest_twisted_mark'
+async_fixture = _marked_async_fixture('async_fixture')
+async_yield_fixture = _marked_async_fixture('async_yield_fixture')
 
 
 def pytest_fixture_setup(fixturedef, request):
@@ -403,7 +398,10 @@ def pytest_pyfunc_call(pyfuncitem):
     maybe_hypothesis = getattr(pyfuncitem.obj, "hypothesis", None)
     if maybe_hypothesis is None:
         _run_inline_callbacks(
-            _async_pytest_pyfunc_call, pyfuncitem, pyfuncitem.obj, {}
+            _async_pytest_pyfunc_call,
+            pyfuncitem,
+            pyfuncitem.obj,
+            {}
         )
         result = not None
     else:
@@ -437,7 +435,7 @@ def init_default_reactor():
     module = inspect.getmodule(twisted.internet.default.install)
 
     module_name = module.__name__.split(".")[-1]
-    (reactor_type_name,) = (x for x in dir(module) if x.lower() == module_name)
+    reactor_type_name, = (x for x in dir(module) if x.lower() == module_name)
     reactor_type = getattr(module, reactor_type_name)
 
     _install_reactor(
@@ -505,12 +503,12 @@ def pytest_addoption(parser):
 def pytest_configure(config):
     """Identify and install chosen reactor."""
     pytest.inlineCallbacks = _deprecate(
-        deprecated="pytest.inlineCallbacks",
-        recommended="pytest_twisted.inlineCallbacks",
+        deprecated='pytest.inlineCallbacks',
+        recommended='pytest_twisted.inlineCallbacks',
     )(inlineCallbacks)
     pytest.blockon = _deprecate(
-        deprecated="pytest.blockon",
-        recommended="pytest_twisted.blockon",
+        deprecated='pytest.blockon',
+        recommended='pytest_twisted.blockon',
     )(blockon)
 
     reactor_installers[config.getoption("reactor")]()
@@ -528,7 +526,7 @@ def _use_asyncio_selector_if_required(config):
 
     is_asyncio = config.getoption("reactor", "default") == "asyncio"
 
-    if is_asyncio and sys.platform == "win32" and sys.version_info >= (3, 8):
+    if is_asyncio and sys.platform == 'win32' and sys.version_info >= (3, 8):
         import asyncio
 
         selector_policy = asyncio.WindowsSelectorEventLoopPolicy()
