@@ -419,7 +419,7 @@ def init_asyncio_reactor():
     if sys.platform == 'win32' and sys.version_info >= (3, 14):
         import asyncio
 
-        def installer():
+        def install_windows_selector():
             if 'twisted.internet.reactor' in sys.modules:
                 raise error.ReactorAlreadyInstalledError()
 
@@ -441,6 +441,8 @@ def init_asyncio_reactor():
                 event_loop.close()
                 raise
             asyncio.set_event_loop(event_loop)
+
+        installer = install_windows_selector
 
     _install_reactor(
         reactor_installer=installer,
@@ -511,11 +513,8 @@ def _use_asyncio_selector_if_required(config):
 
     is_asyncio = config.getoption("reactor", "default") == "asyncio"
 
-    if (
-        is_asyncio
-        and sys.platform == 'win32'
-        and (3, 8) <= sys.version_info < (3, 14)
-    ):
+    needs_policy = (3, 8) <= sys.version_info < (3, 14)
+    if is_asyncio and sys.platform == 'win32' and needs_policy:
         import asyncio
 
         selector_policy = asyncio.WindowsSelectorEventLoopPolicy()
