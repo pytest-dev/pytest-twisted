@@ -150,17 +150,19 @@ jobs:
         reactor:
           - name: default
             tox: default
+            dependencies: default
           - name: PyQt5
             tox: pyqt5
-            qt: true
+            dependencies: qt
           - name: PyQt6
             tox: pyqt6
-            qt: true
+            dependencies: qt
           - name: PySide6
             tox: pyside6
-            qt: true
+            dependencies: qt
           - name: asyncio
             tox: asyncio
+            dependencies: asyncio
         arch:
           - name: ARM
             matrix: arm
@@ -182,7 +184,23 @@ jobs:
           - python:
               major: 2
             reactor:
-              qt: true
+              dependencies: qt
+          - python:
+              major: 2
+            reactor:
+              tox: asyncio
+          - python:
+              implementation: pypy
+            reactor:
+              dependencies: qt
+          - os:
+              matrix: linux
+            arch:
+              matrix: arm
+          - os:
+              matrix: windows
+            arch:
+              matrix: arm
           # Run the prerelease with the default and asyncio reactors on Linux.
           - python:
               preview: true
@@ -195,23 +213,7 @@ jobs:
           - python:
               preview: true
             reactor:
-              qt: true
-          - python:
-              major: 2
-            reactor:
-              tox: asyncio
-          - python:
-              implementation: pypy
-            reactor:
-              qt: true
-          - os:
-              matrix: linux
-            arch:
-              matrix: arm
-          - os:
-              matrix: windows
-            arch:
-              matrix: arm
+              dependencies: qt
     steps:
       - uses: actions/checkout@v6
       - name: Enable Problem Matchers
@@ -227,8 +229,8 @@ jobs:
           # and then finally an actual release version.  actions/setup-python doesn't
           # support this for PyPy presently so we get no help there.
           #
-          # CPython -> 3.11.0-alpha - 3.11.X
-          # PyPy    -> pypy-3.11
+          # CPython -> 3.9.0-alpha - 3.9.X
+          # PyPy    -> pypy-3.7
           python-version: ${{ fromJSON(format('["{0}", "{1}"]', format('{0}.0-alpha - {0}.X', matrix.python.action), matrix.python.action))[startsWith(matrix.python.action, 'pypy')] }}
           architecture: ${{ matrix.arch.setup-python.architecture }}
       - name: Report Python information
@@ -248,7 +250,7 @@ jobs:
           echo
           pip freeze --all
       - name: Install Linux Qt dependencies
-        if: matrix.os.python_platform == 'linux' && matrix.reactor.qt
+        if: matrix.os.python_platform == 'linux' && matrix.reactor.dependencies == 'qt'
         run: |
           apt-get update --yes
           apt-get install --yes libdbus-1-3 libegl1 libgl1 libxkbcommon0

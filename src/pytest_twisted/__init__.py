@@ -417,7 +417,7 @@ def init_qt6_reactor():
 
     def install():
         # qreactor constructs a reactor before Twisted checks for duplicates.
-        if sys.modules.get("twisted.internet.reactor") is not None:
+        if 'twisted.internet.reactor' in sys.modules:
             raise error.ReactorAlreadyInstalledError()
         qreactor.install()
 

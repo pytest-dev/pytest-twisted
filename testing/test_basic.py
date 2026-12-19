@@ -75,7 +75,7 @@ def skip_if_reactor_not(request, *expected_reactors):
     actual_reactor = request.config.getoption("reactor", "default")
     if actual_reactor not in expected_reactors:
         pytest.skip(
-            "reactor is {}, expected {}".format(
+            "reactor is {} not {}".format(
                 actual_reactor, " or ".join(expected_reactors)
             ),
         )
@@ -1175,7 +1175,9 @@ def test_addSystemEventTrigger(testdir, cmd_opts, kill, event, phase):
     is_kill = kill
 
     if (is_win32 or is_qt) and is_kill:
-        pytest.xfail(reason="Needs handled on Windows and with Qt reactors.")
+        pytest.xfail(
+            reason="SIGINT handling differs on Windows and with Qt reactors.",
+        )
 
     test_string = "1kljgf90u0lkj13l4jjklsfdo89898y24hlkjalkjs38"
 

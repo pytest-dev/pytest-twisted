@@ -86,6 +86,7 @@ considered.
 
 Installation
 ============
+
 pytest-twisted supports Python 2.7 and Python 3.11 or later.
 
 Install the plugin as below.
@@ -106,9 +107,9 @@ This creates the same reactor that ``import twisted.internet.reactor``
 would.  Alternative reactors can be specified using the ``--reactor``
 option. Use ``--reactor=qt5reactor`` with the ``pyqt5`` extra, or
 ``--reactor=qt6reactor`` with the ``pyqt6`` or ``pyside6`` extra.
-Install ``pytest-qt`` for its Qt fixtures. If multiple Qt bindings are
-installed, set ``QT_API`` and ``PYTEST_QT_API`` to the same binding
-(``pyqt6`` or ``pyside6``). The ``asyncio`` reactor is also available.
+Install ``pytest-qt`` for its Qt fixtures. If you use ``qt6reactor`` with
+multiple Qt bindings installed, set ``QT_API`` and ``PYTEST_QT_API`` to the
+same binding (``pyqt6`` or ``pyside6``). The ``asyncio`` reactor is also available.
 This `guide`_ describes how to add support for a new reactor.
 
 The reactor is automatically created prior to the first test but can
