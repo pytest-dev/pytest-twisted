@@ -71,11 +71,13 @@ def _default_conftest(testdir):
     """))
 
 
-def skip_if_reactor_not(request, expected_reactor):
+def skip_if_reactor_not(request, *expected_reactors):
     actual_reactor = request.config.getoption("reactor", "default")
-    if actual_reactor != expected_reactor:
+    if actual_reactor not in expected_reactors:
         pytest.skip(
-            "reactor is {} not {}".format(actual_reactor, expected_reactor),
+            "reactor is {}, expected {}".format(
+                actual_reactor, " or ".join(expected_reactors)
+            ),
         )
 
 
@@ -848,15 +850,15 @@ def test_wrong_reactor(testdir, cmd_opts, request):
     assert "WrongReactorAlreadyInstalledError" in rr.stderr.str()
 
 
-def test_blockon_in_hook_with_qt5reactor(testdir, cmd_opts, request):
-    skip_if_reactor_not(request, "qt5reactor")
+def test_blockon_in_hook_with_qt_reactor(testdir, cmd_opts, request):
+    skip_if_reactor_not(request, "qt5reactor", "qt6reactor")
     conftest_file = """
     import pytest_twisted
     import pytestqt
     from twisted.internet import defer
 
     def pytest_configure(config):
-        pytest_twisted.init_qt5_reactor()
+        pytest_twisted.reactor_installers[config.getoption("reactor")]()
         d = defer.Deferred()
 
         from twisted.internet import reactor
@@ -878,8 +880,8 @@ def test_blockon_in_hook_with_qt5reactor(testdir, cmd_opts, request):
     assert_outcomes(rr, {"passed": 1})
 
 
-def test_wrong_reactor_with_qt5reactor(testdir, cmd_opts, request):
-    skip_if_reactor_not(request, "qt5reactor")
+def test_wrong_reactor_with_qt_reactor(testdir, cmd_opts, request):
+    skip_if_reactor_not(request, "qt5reactor", "qt6reactor")
     conftest_file = """
     def pytest_addhooks():
         import twisted.internet.default
@@ -1173,7 +1175,7 @@ def test_addSystemEventTrigger(testdir, cmd_opts, kill, event, phase):
     is_kill = kill
 
     if (is_win32 or is_qt) and is_kill:
-        pytest.xfail(reason="Needs handled on Windows and with qt5reactor.")
+        pytest.xfail(reason="Needs handled on Windows and with Qt reactors.")
 
     test_string = "1kljgf90u0lkj13l4jjklsfdo89898y24hlkjalkjs38"
 

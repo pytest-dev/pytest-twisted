@@ -63,11 +63,6 @@ jobs:
             python_platform: linux
             container:
               "2.7": docker://python:2.7-buster
-              "3.6": docker://python:3.6-bullseye
-              "3.7": docker://python:3.7-bookworm
-              "3.8": docker://python:3.8-bookworm
-              "3.9": docker://python:3.9-bookworm
-              "3.10": docker://python:3.10-bookworm
               "3.11": docker://python:3.11-bookworm
               "3.12": docker://python:3.12-bookworm
               "3.13": docker://python:3.13-bookworm
@@ -75,10 +70,6 @@ jobs:
               "3.15": docker://python:3.15-bookworm
               "3.16": docker://python:3.16-rc-trixie
               "pypy2.7": docker://pypy:2.7-bookworm
-              "pypy3.7": docker://pypy:3.7-bullseye
-              "pypy3.8": docker://pypy:3.8-bookworm
-              "pypy3.9": docker://pypy:3.9-bookworm
-              "pypy3.10": docker://pypy:3.10-bookworm
               "pypy3.11": docker://pypy:3.11-bookworm
               "pypy3.12": docker://pypy:3.12-bookworm
           - name: 🪟
@@ -95,94 +86,46 @@ jobs:
         python:
           - name: CPython 2.7
             tox: py27
-            major-dot-minor: 2.7
             action: 2.7
             docker: 2.7
             implementation: cpython
             major: 2
-          - name: CPython 3.6
-            tox: py36
-            major-dot-minor: 3.6
-            action: 3.6
-            docker: 3.6
-            implementation: cpython
-            major: 3
-          - name: CPython 3.7
-            tox: py37
-            major-dot-minor: 3.7
-            action: 3.7
-            docker: 3.7
-            implementation: cpython
-            major: 3
-          - name: CPython 3.8
-            tox: py38
-            major-dot-minor: 3.8
-            action: 3.8
-            docker: 3.8
-            implementation: cpython
-            major: 3
-          - name: CPython 3.9
-            tox: py39
-            major-dot-minor: 3.9
-            action: 3.9
-            docker: 3.9
-            implementation: cpython
-            major: 3
-          - name: CPython 3.10
-            tox: py310
-            major-dot-minor: "3.10"
-            action: "3.10"
-            docker: "3.10"
-            implementation: cpython
-            major: 3
           - name: CPython 3.11
             tox: py311
-            major-dot-minor: "3.11"
             action: "3.11"
             docker: "3.11"
             implementation: cpython
             major: 3
-            pyside2: unavailable
           - name: CPython 3.12
             tox: py312
-            major-dot-minor: "3.12"
             action: "3.12"
             docker: "3.12"
             implementation: cpython
             major: 3
-            pyside2: unavailable
           - name: CPython 3.13
             tox: py313
-            major-dot-minor: "3.13"
             action: "3.13"
             docker: "3.13"
             implementation: cpython
             major: 3
-            pyside2: unavailable
           - name: CPython 3.14
             tox: py314
-            major-dot-minor: "3.14"
             action: "3.14"
             docker: "3.14"
             implementation: cpython
             major: 3
-            pyside2: unavailable
           - name: CPython 3.15
             tox: py315
-            major-dot-minor: "3.15"
             action: "3.15"
             docker: "3.15"
             implementation: cpython
             major: 3
-            pyside2: unavailable
           - name: CPython 3.16 preview
             tox: py316
-            major-dot-minor: "3.16"
             action: "3.16"
             docker: "3.16"
             implementation: cpython
             major: 3
-            pyside2: unavailable
             preview: true
 # disabled due to installation failures
 # https://github.com/pytest-dev/pytest-twisted/pull/157
@@ -192,44 +135,14 @@ jobs:
 #             docker: pypy2.7
 #             implementation: pypy
 #             major: 2
-          - name: PyPy 3.7
-            tox: pypy37
-            major-dot-minor: 3.7
-            action: pypy-3.7
-            docker: pypy3.7
-            implementation: pypy
-            major: 3
-          - name: PyPy 3.8
-            tox: pypy38
-            major-dot-minor: 3.8
-            action: pypy-3.8
-            docker: pypy3.8
-            implementation: pypy
-            major: 3
-          - name: PyPy 3.9
-            tox: pypy39
-            major-dot-minor: 3.9
-            action: pypy-3.9
-            docker: pypy3.9
-            implementation: pypy
-            major: 3
-          - name: PyPy 3.10
-            tox: pypy310
-            major-dot-minor: "3.10"
-            action: pypy-3.10
-            docker: pypy3.10
-            implementation: pypy
-            major: 3
           - name: PyPy 3.11
             tox: pypy311
-            major-dot-minor: "3.11"
             action: pypy-3.11
             docker: pypy3.11
             implementation: pypy
             major: 3
           - name: PyPy 3.12
             tox: pypy312
-            major-dot-minor: "3.12"
             action: pypy-3.12
             docker: pypy3.12
             implementation: pypy
@@ -237,16 +150,17 @@ jobs:
         reactor:
           - name: default
             tox: default
-            dependencies: default
           - name: PyQt5
             tox: pyqt5
-            dependencies: qt5
-          - name: PySide2
-            tox: pyside2
-            dependencies: qt5
+            qt: true
+          - name: PyQt6
+            tox: pyqt6
+            qt: true
+          - name: PySide6
+            tox: pyside6
+            qt: true
           - name: asyncio
             tox: asyncio
-            dependencies: asyncio
         arch:
           - name: ARM
             matrix: arm
@@ -268,16 +182,7 @@ jobs:
           - python:
               major: 2
             reactor:
-              tox: pyqt5
-          - python:
-              major: 2
-            reactor:
-              tox: pyside2
-          # PySide2 packages require Python <3.11.
-          - python:
-              pyside2: unavailable
-            reactor:
-              tox: pyside2
+              qt: true
           # Run the prerelease with the default and asyncio reactors on Linux.
           - python:
               preview: true
@@ -290,7 +195,7 @@ jobs:
           - python:
               preview: true
             reactor:
-              tox: pyqt5
+              qt: true
           - python:
               major: 2
             reactor:
@@ -298,11 +203,7 @@ jobs:
           - python:
               implementation: pypy
             reactor:
-              tox: pyqt5
-          - python:
-              implementation: pypy
-            reactor:
-              tox: pyside2
+              qt: true
           - os:
               matrix: linux
             arch:
@@ -311,22 +212,6 @@ jobs:
               matrix: windows
             arch:
               matrix: arm
-          - os:
-              matrix: macos
-            python:
-              major-dot-minor: "3.6"
-            arch:
-              matrix: arm
-          - os:
-              matrix: macos
-            python:
-              major-dot-minor: "3.7"
-            arch:
-              matrix: arm
-          - arch:
-              matrix: arm
-            reactor:
-              tox: pyside2
     steps:
       - uses: actions/checkout@v6
       - name: Enable Problem Matchers
@@ -342,8 +227,8 @@ jobs:
           # and then finally an actual release version.  actions/setup-python doesn't
           # support this for PyPy presently so we get no help there.
           #
-          # CPython -> 3.9.0-alpha - 3.9.X
-          # PyPy    -> pypy-3.7
+          # CPython -> 3.11.0-alpha - 3.11.X
+          # PyPy    -> pypy-3.11
           python-version: ${{ fromJSON(format('["{0}", "{1}"]', format('{0}.0-alpha - {0}.X', matrix.python.action), matrix.python.action))[startsWith(matrix.python.action, 'pypy')] }}
           architecture: ${{ matrix.arch.setup-python.architecture }}
       - name: Report Python information
@@ -362,15 +247,11 @@ jobs:
           echo "    <=======>"
           echo
           pip freeze --all
-      - name: Install Linux Qt5 dependencies
-        if: matrix.os.python_platform == 'linux' && matrix.reactor.dependencies == 'qt5'
+      - name: Install Linux Qt dependencies
+        if: matrix.os.python_platform == 'linux' && matrix.reactor.qt
         run: |
-          if [ "${{ matrix.python.action }}" = 3.6 ]; then
-            # Bullseye's security packages have moved to the Debian archive.
-            sed -i 's|http://security.debian.org/debian-security|https://archive.debian.org/debian-security|' /etc/apt/sources.list
-          fi
           apt-get update --yes
-          apt-get install --yes libgl1
+          apt-get install --yes libdbus-1-3 libegl1 libgl1 libxkbcommon0
       - name: Install
         run: |
           pip install tox

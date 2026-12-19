@@ -411,6 +411,21 @@ def init_qt5_reactor():
     )
 
 
+def init_qt6_reactor():
+    """Install the Qt 6 reactor."""
+    import qreactor
+
+    def install():
+        # qreactor constructs a reactor before Twisted checks for duplicates.
+        if sys.modules.get("twisted.internet.reactor") is not None:
+            raise error.ReactorAlreadyInstalledError()
+        qreactor.install()
+
+    _install_reactor(
+        reactor_installer=install, reactor_type=qreactor.QtReactor
+    )
+
+
 def init_asyncio_reactor():
     """Install the Twisted reactor for asyncio."""
     from twisted.internet import asyncioreactor
@@ -453,6 +468,7 @@ def init_asyncio_reactor():
 reactor_installers = {
     "default": init_default_reactor,
     "qt5reactor": init_qt5_reactor,
+    "qt6reactor": init_qt6_reactor,
     "asyncio": init_asyncio_reactor,
 }
 
