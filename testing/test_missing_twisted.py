@@ -27,6 +27,22 @@ def _twisted_imports():
     return True
 
 
+def _find_spec_available():
+    try:
+        import importlib.util as importlib_util  # isort: skip
+    except ImportError:
+        return False
+    return hasattr(importlib_util, "find_spec")
+
+
+def _imp_find_module_available():
+    if _find_spec_available():
+        import importlib.util as importlib_util  # isort: skip
+
+        return importlib_util.find_spec("imp") is not None
+    return sys.version_info[0] == 2
+
+
 def _write(path, content):
     path.write(textwrap.dedent(content).lstrip())
 
@@ -102,7 +118,36 @@ def _blocker(tmpdir):
 
             PathFinder.find_spec = staticmethod(_find_spec)
 
+        # Python 2.7 has no importlib.util.find_spec, so the plugin probes
+        # with imp.find_module. That call ignores sys.meta_path and still
+        # finds an installed Twisted unless it is patched here.
+        try:
+            import warnings
+
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", DeprecationWarning)
+                import imp
+        except ImportError:
+            imp = None
+
+        if imp is not None and hasattr(imp, "find_module"):
+            _original_imp_find_module = imp.find_module
+
+            def _imp_find_module(name, path=None):
+                if _is_twisted_name(name):
+                    raise ImportError("No module named {0}".format(name))
+                if path is None:
+                    return _original_imp_find_module(name)
+                return _original_imp_find_module(name, path)
+
+            imp.find_module = _imp_find_module
+
         class _MissingTwistedFinder(object):
+            def find_spec(self, fullname, path=None, target=None):
+                if _is_twisted_name(fullname):
+                    raise ImportError("No module named {0}".format(fullname))
+                return None
+
             def find_module(self, fullname, path=None):
                 if _is_twisted_name(fullname):
                     return self
@@ -572,6 +617,71 @@ def test_deferred_test_still_runs_when_twisted_is_installed(tmpdir):
     assert code == 0, combined
     assert "1 passed" in combined
     assert _NOTICE not in combined
+
+
+@pytest.mark.skipif(
+    not _imp_find_module_available(),
+    reason="imp.find_module is unavailable",
+)
+def test_blocker_reports_twisted_absence_during_imp_find_module(tmpdir):
+    blocker = _blocker(tmpdir)
+    script = tmpdir.join("check_imp_find_module.py")
+    _write(
+        script,
+        """
+        import imp
+
+        try:
+            imp.find_module("twisted")
+        except ImportError:
+            print("absent")
+        else:
+            raise SystemExit("imp.find_module found Twisted")
+        """,
+    )
+    code, stdout, stderr = _run_python(
+        [str(script)],
+        cwd=str(tmpdir),
+        env=_child_env(tmpdir, blocker=blocker),
+    )
+    combined = _output(stdout, stderr)
+    assert code == 0, combined
+    assert "absent" in stdout
+
+
+@pytest.mark.skipif(
+    not _find_spec_available(),
+    reason="importlib.util.find_spec is unavailable",
+)
+def test_blocker_reports_twisted_absence_during_find_spec(tmpdir):
+    blocker = _blocker(tmpdir)
+    script = tmpdir.join("check_find_spec.py")
+    _write(
+        script,
+        """
+        import importlib.util
+
+        try:
+            spec = importlib.util.find_spec("twisted")
+        except ImportError:
+            print("absent")
+        else:
+            if spec is None:
+                print("absent")
+            else:
+                raise SystemExit(
+                    "find_spec advertised Twisted: {0}".format(spec)
+                )
+        """,
+    )
+    code, stdout, stderr = _run_python(
+        [str(script)],
+        cwd=str(tmpdir),
+        env=_child_env(tmpdir, blocker=blocker),
+    )
+    combined = _output(stdout, stderr)
+    assert code == 0, combined
+    assert "absent" in stdout
 
 
 def test_direct_import_of_pytest_twisted_requires_twisted(tmpdir):
