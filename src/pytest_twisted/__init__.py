@@ -415,8 +415,35 @@ def init_asyncio_reactor():
     """Install the Twisted reactor for asyncio."""
     from twisted.internet import asyncioreactor
 
+    installer = asyncioreactor.install
+    if sys.platform == 'win32' and sys.version_info >= (3, 14):
+        import asyncio
+
+        def installer():
+            if 'twisted.internet.reactor' in sys.modules:
+                raise error.ReactorAlreadyInstalledError()
+
+            # Twisted needs a selector loop on Windows. Reuse a loop the
+            # caller set, or create one without the deprecated policy API.
+            try:
+                event_loop = asyncio.get_event_loop()
+            except RuntimeError:
+                event_loop = None
+
+            if event_loop is not None:
+                asyncioreactor.install(eventloop=event_loop)
+                return
+
+            event_loop = asyncio.SelectorEventLoop()
+            try:
+                asyncioreactor.install(eventloop=event_loop)
+            except BaseException:
+                event_loop.close()
+                raise
+            asyncio.set_event_loop(event_loop)
+
     _install_reactor(
-        reactor_installer=asyncioreactor.install,
+        reactor_installer=installer,
         reactor_type=asyncioreactor.AsyncioSelectorReactor,
     )
 
@@ -484,7 +511,11 @@ def _use_asyncio_selector_if_required(config):
 
     is_asyncio = config.getoption("reactor", "default") == "asyncio"
 
-    if is_asyncio and sys.platform == 'win32' and sys.version_info >= (3, 8):
+    if (
+        is_asyncio
+        and sys.platform == 'win32'
+        and (3, 8) <= sys.version_info < (3, 14)
+    ):
         import asyncio
 
         selector_policy = asyncio.WindowsSelectorEventLoopPolicy()
