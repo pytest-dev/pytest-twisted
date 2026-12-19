@@ -43,9 +43,9 @@ exception such as below.
         raise NotImplementedError
     NotImplementedError
 
-The previous default, the selector loop, still works but you have to
-explicitly set it and do so early. The following ``conftest.py`` is provided
-for reference.
+On Python 3.14 and later, pytest-twisted creates a selector loop on Windows
+when no event loop has been set. On Python 3.8 through 3.13, set the selector
+policy early, for example in ``conftest.py``.
 
 .. code-block:: python3
 
@@ -63,7 +63,7 @@ for reference.
         if (
             config.getoption("reactor", "default") == "asyncio"
             and sys.platform == 'win32'
-            and sys.version_info >= (3, 8)
+            and (3, 8) <= sys.version_info < (3, 14)
         ):
             import asyncio
 

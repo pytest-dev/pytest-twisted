@@ -30,7 +30,7 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
-    container: docker://python:3.11-buster
+    container: docker://python:3.15-bookworm
     steps:
       - uses: actions/checkout@v6
       - name: Build
@@ -51,6 +51,7 @@ jobs:
     needs: build
     runs-on: ${{ matrix.os.runs-on[matrix.arch.matrix] }}
     container: ${{ matrix.os.container[matrix.python.docker] }}
+    continue-on-error: ${{ matrix.python.preview == true }}
     strategy:
       fail-fast: false
       matrix:
@@ -70,11 +71,16 @@ jobs:
               "3.11": docker://python:3.11-bookworm
               "3.12": docker://python:3.12-bookworm
               "3.13": docker://python:3.13-bookworm
+              "3.14": docker://python:3.14-bookworm
+              "3.15": docker://python:3.15-bookworm
+              "3.16": docker://python:3.16-rc-trixie
               "pypy2.7": docker://pypy:2.7-bookworm
               "pypy3.7": docker://pypy:3.7-bullseye
               "pypy3.8": docker://pypy:3.8-bookworm
               "pypy3.9": docker://pypy:3.9-bookworm
               "pypy3.10": docker://pypy:3.10-bookworm
+              "pypy3.11": docker://pypy:3.11-bookworm
+              "pypy3.12": docker://pypy:3.12-bookworm
           - name: 🪟
             matrix: windows
             runs-on: 
@@ -136,6 +142,7 @@ jobs:
             docker: "3.11"
             implementation: cpython
             major: 3
+            pyside2: false
           - name: CPython 3.12
             tox: py312
             major-dot-minor: "3.12"
@@ -143,6 +150,7 @@ jobs:
             docker: "3.12"
             implementation: cpython
             major: 3
+            pyside2: false
           - name: CPython 3.13
             tox: py313
             major-dot-minor: "3.13"
@@ -150,6 +158,32 @@ jobs:
             docker: "3.13"
             implementation: cpython
             major: 3
+            pyside2: false
+          - name: CPython 3.14
+            tox: py314
+            major-dot-minor: "3.14"
+            action: "3.14"
+            docker: "3.14"
+            implementation: cpython
+            major: 3
+            pyside2: false
+          - name: CPython 3.15
+            tox: py315
+            major-dot-minor: "3.15"
+            action: "3.15"
+            docker: "3.15"
+            implementation: cpython
+            major: 3
+            pyside2: false
+          - name: CPython 3.16 preview
+            tox: py316
+            major-dot-minor: "3.16"
+            action: "3.16"
+            docker: "3.16"
+            implementation: cpython
+            major: 3
+            pyside2: false
+            preview: true
 # disabled due to installation failures
 # https://github.com/pytest-dev/pytest-twisted/pull/157
 #           - name: PyPy 2.7
@@ -184,6 +218,20 @@ jobs:
             major-dot-minor: "3.10"
             action: pypy-3.10
             docker: pypy3.10
+            implementation: pypy
+            major: 3
+          - name: PyPy 3.11
+            tox: pypy311
+            major-dot-minor: "3.11"
+            action: pypy-3.11
+            docker: pypy3.11
+            implementation: pypy
+            major: 3
+          - name: PyPy 3.12
+            tox: pypy312
+            major-dot-minor: "3.12"
+            action: pypy-3.12
+            docker: pypy3.12
             implementation: pypy
             major: 3
         reactor:
@@ -225,18 +273,24 @@ jobs:
               major: 2
             reactor:
               tox: pyside2
+          # PySide2 packages require Python <3.11.
           - python:
-              major-dot-minor: "3.11"
+              pyside2: false
             reactor:
               tox: pyside2
+          # Run the prerelease with the default and asyncio reactors on Linux.
           - python:
-              major-dot-minor: "3.12"
-            reactor:
-              tox: pyside2
+              preview: true
+            os:
+              matrix: windows
           - python:
-              major-dot-minor: "3.13"
+              preview: true
+            os:
+              matrix: macos
+          - python:
+              preview: true
             reactor:
-              tox: pyside2
+              tox: pyqt5
           - python:
               major: 2
             reactor:
@@ -279,7 +333,7 @@ jobs:
         run: |
           echo "::add-matcher::.github/local-problem-matchers.json"
       - name: Set up ${{ matrix.python.name }}
-        if: ${{ job.container == '' }}
+        if: ${{ !job.container.id }}
         uses: actions/setup-python@v6
         with:
           # This allows the matrix to specify just the major.minor version while still
@@ -311,6 +365,10 @@ jobs:
       - name: Install Linux Qt5 dependencies
         if: matrix.os.python_platform == 'linux' && matrix.reactor.dependencies == 'qt5'
         run: |
+          if [ "${{ matrix.python.action }}" = 3.6 ]; then
+            # Bullseye's security packages have moved to the Debian archive.
+            sed -i 's|http://security.debian.org/debian-security|https://archive.debian.org/debian-security|' /etc/apt/sources.list
+          fi
           apt-get update --yes
           apt-get install --yes libgl1
       - name: Install
@@ -331,8 +389,8 @@ jobs:
     strategy:
       matrix:
         python:
-          - short: 311
-            dotted: "3.11"
+          - short: 315
+            dotted: "3.15"
     steps:
       - uses: actions/checkout@v6
       - name: Set up Python ${{ matrix.python.dotted }}
