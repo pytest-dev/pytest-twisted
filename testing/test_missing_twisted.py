@@ -526,7 +526,8 @@ def test_explicit_plugin_request_fails_when_twisted_is_missing(tmpdir):
     assert "install" in combined.lower()
 
 
-def test_reactor_option_fails_when_twisted_is_missing(tmpdir):
+@pytest.mark.parametrize("reactor", ["default", "qt6reactor"])
+def test_reactor_option_fails_when_twisted_is_missing(tmpdir, reactor):
     blocker = _blocker(tmpdir)
     _write(tmpdir.join("pytest.ini"), "[pytest]\n")
     _write(
@@ -537,7 +538,7 @@ def test_reactor_option_fails_when_twisted_is_missing(tmpdir):
         """,
     )
     code, stdout, stderr = _run(
-        ["--reactor", "default", "-q", "test_unrelated.py"],
+        ["--reactor", reactor, "-q", "test_unrelated.py"],
         cwd=str(tmpdir),
         env=_child_env(tmpdir, blocker=blocker),
     )

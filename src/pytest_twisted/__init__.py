@@ -453,12 +453,56 @@ def init_qt5_reactor():
     )
 
 
+def init_qt6_reactor():
+    """Install the Qt 6 reactor."""
+    import qreactor
+
+    def install():
+        # qreactor constructs a reactor before Twisted checks for duplicates.
+        if 'twisted.internet.reactor' in sys.modules:
+            raise error.ReactorAlreadyInstalledError()
+        qreactor.install()
+
+    _install_reactor(
+        reactor_installer=install, reactor_type=qreactor.QtReactor
+    )
+
+
 def init_asyncio_reactor():
     """Install the Twisted reactor for asyncio."""
     from twisted.internet import asyncioreactor
 
+    installer = asyncioreactor.install
+    if sys.platform == 'win32' and sys.version_info >= (3, 14):
+        import asyncio
+
+        def install_windows_selector():
+            if 'twisted.internet.reactor' in sys.modules:
+                raise error.ReactorAlreadyInstalledError()
+
+            # Twisted needs a selector loop on Windows. Reuse a loop the
+            # caller set, or create one without the deprecated policy API.
+            try:
+                event_loop = asyncio.get_event_loop()
+            except RuntimeError:
+                event_loop = None
+
+            if event_loop is not None:
+                asyncioreactor.install(eventloop=event_loop)
+                return
+
+            event_loop = asyncio.SelectorEventLoop()
+            try:
+                asyncioreactor.install(eventloop=event_loop)
+            except BaseException:
+                event_loop.close()
+                raise
+            asyncio.set_event_loop(event_loop)
+
+        installer = install_windows_selector
+
     _install_reactor(
-        reactor_installer=asyncioreactor.install,
+        reactor_installer=installer,
         reactor_type=asyncioreactor.AsyncioSelectorReactor,
     )
 
@@ -466,6 +510,7 @@ def init_asyncio_reactor():
 reactor_installers = {
     "default": init_default_reactor,
     "qt5reactor": init_qt5_reactor,
+    "qt6reactor": init_qt6_reactor,
     "asyncio": init_asyncio_reactor,
 }
 
@@ -526,7 +571,8 @@ def _use_asyncio_selector_if_required(config):
 
     is_asyncio = config.getoption("reactor", "default") == "asyncio"
 
-    if is_asyncio and sys.platform == 'win32' and sys.version_info >= (3, 8):
+    needs_policy = (3, 8) <= sys.version_info < (3, 14)
+    if is_asyncio and sys.platform == 'win32' and needs_policy:
         import asyncio
 
         selector_policy = asyncio.WindowsSelectorEventLoopPolicy()

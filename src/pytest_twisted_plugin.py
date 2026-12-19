@@ -148,7 +148,7 @@ else:
         group.addoption(
             "--reactor",
             default=None,
-            choices=("default", "qt5reactor", "asyncio"),
+            choices=("default", "qt5reactor", "qt6reactor", "asyncio"),
         )
 
     def pytest_configure(config):

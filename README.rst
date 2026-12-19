@@ -18,8 +18,8 @@ which uses the twisted framework. test functions can return Deferred
 objects and pytest will wait for their completion with this plugin.
 
 
-NOTICE: Python 3.8 with asyncio support
-=======================================
+Windows asyncio support
+=======================
 
 In Python 3.8, asyncio changed the default loop implementation to use
 their proactor.  The proactor does not implement some methods used by
@@ -43,9 +43,9 @@ exception such as below.
         raise NotImplementedError
     NotImplementedError
 
-The previous default, the selector loop, still works but you have to
-explicitly set it and do so early. The following ``conftest.py`` is provided
-for reference.
+On Python 3.14 and later, pytest-twisted creates a selector loop on Windows
+when no event loop has been set. On Python 3.11 through 3.13, set the selector
+policy early, for example in ``conftest.py``.
 
 .. code-block:: python3
 
@@ -63,7 +63,7 @@ for reference.
         if (
             config.getoption("reactor", "default") == "asyncio"
             and sys.platform == 'win32'
-            and sys.version_info >= (3, 8)
+            and (3, 11) <= sys.version_info < (3, 14)
         ):
             import asyncio
 
@@ -86,6 +86,9 @@ considered.
 
 Installation
 ============
+
+pytest-twisted supports Python 2.7 and Python 3.11 or later.
+
 Install the plugin as below.
 
 .. code-block:: sh
@@ -111,9 +114,12 @@ The plugin is available after installation and can be disabled using
 By default ``twisted.internet.default`` is used to install the reactor.
 This creates the same reactor that ``import twisted.internet.reactor``
 would.  Alternative reactors can be specified using the ``--reactor``
-option.  This presently supports ``qt5reactor`` for use with ``pyqt5``
-and ``pytest-qt`` as well as ``asyncio``. This `guide`_ describes how to add
-support for a new reactor.
+option. Use ``--reactor=qt5reactor`` with the ``pyqt5`` extra, or
+``--reactor=qt6reactor`` with the ``pyqt6`` or ``pyside6`` extra.
+Install ``pytest-qt`` for its Qt fixtures. If you use ``qt6reactor`` with
+multiple Qt bindings installed, set ``QT_API`` and ``PYTEST_QT_API`` to the
+same binding (``pyqt6`` or ``pyside6``). The ``asyncio`` reactor is also available.
+This `guide`_ describes how to add support for a new reactor.
 
 The reactor is automatically created prior to the first test but can
 be explicitly installed earlier by calling

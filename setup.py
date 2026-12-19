@@ -15,15 +15,24 @@ setuptools.setup(
     packages=setuptools.find_packages('src'),
     package_dir={'': 'src'},
     py_modules=["pytest_twisted_plugin"],
-    python_requires='>=2.7,!=3.0.*,!=3.1.*,!=3.2.*,!=3.3.*,!=3.4.*,!=3.5.*',
+    python_requires=(
+        '>=2.7,!=3.0.*,!=3.1.*,!=3.2.*,!=3.3.*,!=3.4.*,!=3.5.*,'
+        '!=3.6.*,!=3.7.*,!=3.8.*,!=3.9.*,!=3.10.*'
+    ),
     install_requires=["greenlet", "pytest>=2.3", "decorator"],
     extras_require={
         "dev": ["pre-commit", "black"],
-        "pyside2": [
-            # >= 0.6.3 for PySide2 extra version constraints
-            "qt5reactor[pyside2]>=0.6.3",
-        ],
         "pyqt5": ["qt5reactor[pyqt5]>=0.6.2"],
+        "pyqt6": [
+            "qt-reactor>=0.6.1",
+            "PyQt6",
+            "pywin32; sys_platform == 'win32'",
+        ],
+        "pyside6": [
+            "qt-reactor>=0.6.1",
+            "PySide6",
+            "pywin32; sys_platform == 'win32'",
+        ],
     },
     classifiers=[
         "Development Status :: 5 - Production/Stable",
@@ -35,13 +44,11 @@ setuptools.setup(
         "Programming Language :: Python :: 2",
         "Programming Language :: Python :: 2.7",
         "Programming Language :: Python :: 3",
-        "Programming Language :: Python :: 3.6",
-        "Programming Language :: Python :: 3.7",
-        "Programming Language :: Python :: 3.8",
-        "Programming Language :: Python :: 3.9",
-        "Programming Language :: Python :: 3.10",
         "Programming Language :: Python :: 3.11",
         "Programming Language :: Python :: 3.12",
+        "Programming Language :: Python :: 3.13",
+        "Programming Language :: Python :: 3.14",
+        "Programming Language :: Python :: 3.15",
         "Programming Language :: Python :: Implementation :: CPython",
         "Programming Language :: Python :: Implementation :: PyPy",
     ],
