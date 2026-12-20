@@ -7,44 +7,41 @@ original error when Twisted is present but broken.
 """
 
 import os
+import pkgutil
 import sys
 import warnings
 
 import pytest
 
+try:
+    _ModuleNotFoundError = ModuleNotFoundError
+except NameError:
+    _ModuleNotFoundError = None
 
-def _twisted_is_absent():
-    """Return True when Twisted is not installed or its import is blocked."""
-    if 'twisted' in sys.modules and sys.modules['twisted'] is None:
-        return True
 
+def _twisted_import_means_absent(exc):
+    """Return True when an import failure means Twisted itself is missing."""
+    if _ModuleNotFoundError is not None:
+        missing_name = getattr(exc, 'name', None)
+        return isinstance(exc, _ModuleNotFoundError) and missing_name == (
+            'twisted'
+        )
+
+    # Python 2.7 ImportError has no module name.  Look Twisted up only after
+    # the import has already failed.
     try:
-        import importlib.util as importlib_util
+        loader = pkgutil.find_loader('twisted')
     except ImportError:
-        importlib_util = None
-
-    if importlib_util is not None and hasattr(importlib_util, 'find_spec'):
-        try:
-            spec = importlib_util.find_spec('twisted')
-        except (ImportError, ValueError):
-            return True
-        return spec is None
-
-    try:
-        import imp
-
-        imp.find_module('twisted')
-    except ImportError:
-        return True
-    return False
+        return False
+    return loader is None
 
 
 def _twisted_available():
     """Import Twisted once.  Absent is optional; a broken install is not."""
     try:
         import twisted  # noqa: F401
-    except ImportError:
-        if _twisted_is_absent():
+    except ImportError as exc:
+        if _twisted_import_means_absent(exc):
             return False
         raise
     return True
@@ -60,6 +57,11 @@ _INACTIVE_NOTICE = (
 _REQUIRES_TWISTED = (
     "pytest-twisted requires Twisted. Install Twisted to use this plugin."
 )
+_REQUESTED_PLUGIN_NAMES = (
+    'twisted',
+    'pytest_twisted',
+    'pytest_twisted_plugin',
+)
 
 
 if _TWISTED_AVAILABLE:
@@ -73,6 +75,21 @@ if _TWISTED_AVAILABLE:
     twisted_greenlet = _pytest_twisted.twisted_greenlet
 else:
 
+    def _names_from_plugin_spec(spec):
+        if spec is None:
+            return []
+        if isinstance(spec, str):
+            return [
+                name.strip()
+                for name in spec.split(",")
+                if name and name.strip()
+            ]
+        try:
+            names = list(spec)
+        except TypeError:
+            return []
+        return [str(name).strip() for name in names if str(name).strip()]
+
     def _requested_plugin_names(config):
         names = []
         option = getattr(config, 'option', None)
@@ -83,15 +100,35 @@ else:
             names.extend(env_plugins.split(","))
         return [name.strip() for name in names if name and name.strip()]
 
-    def _explicit_twisted_request(config):
-        requested = (
-            'twisted',
-            'pytest_twisted',
-            'pytest_twisted_plugin',
+    def _pytest_plugins_request_twisted(plugin):
+        declared = _names_from_plugin_spec(
+            getattr(plugin, 'pytest_plugins', None),
         )
-        for name in _requested_plugin_names(config):
-            if name in requested:
+        for name in declared:
+            if name in _REQUESTED_PLUGIN_NAMES:
                 return True
+        return False
+
+    def _registered_plugins_request_twisted(config):
+        manager = getattr(config, 'pluginmanager', None)
+        if manager is None:
+            return False
+        get_plugins = getattr(manager, 'get_plugins', None)
+        if get_plugins is None:
+            get_plugins = getattr(manager, 'getplugins', None)
+        if get_plugins is None:
+            return False
+        for plugin in get_plugins():
+            if _pytest_plugins_request_twisted(plugin):
+                return True
+        return False
+
+    def _explicit_twisted_request(config):
+        for name in _requested_plugin_names(config):
+            if name in _REQUESTED_PLUGIN_NAMES:
+                return True
+        if _registered_plugins_request_twisted(config):
+            return True
 
         reactor = None
         getoption = getattr(config, 'getoption', None)
@@ -141,6 +178,11 @@ else:
                 )
         except warning_type:
             _report_notice(config, _INACTIVE_NOTICE)
+
+    def pytest_plugin_registered(plugin, plugin_name=None, manager=None):
+        """Fail when a conftest pytest_plugins entry requests Twisted."""
+        if _pytest_plugins_request_twisted(plugin):
+            raise pytest.UsageError(_REQUIRES_TWISTED)
 
     def pytest_addoption(parser):
         """Register --reactor so an explicit request can fail clearly."""

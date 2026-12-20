@@ -100,9 +100,9 @@ Twisted itself is not installed by that command. Install Twisted in
 environments that run Twisted tests. If this plugin is installed where
 Twisted is not, pytest still starts: pytest-twisted shows one notice and
 leaves its hooks inactive, so other projects on that interpreter keep
-working. Importing ``pytest_twisted``, passing ``-p twisted``, or passing
-``--reactor`` asks for Twisted support and fails until Twisted is
-installed.
+working. Importing ``pytest_twisted``, passing ``-p twisted``, listing
+``twisted`` in ``pytest_plugins``, or passing ``--reactor`` asks for
+Twisted support and fails until Twisted is installed.
 
 
 Using the plugin

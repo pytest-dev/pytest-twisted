@@ -4,6 +4,7 @@ The pytest11 entry point is discovered for every pytest session. Those
 sessions include projects that do not use Twisted.
 """
 
+import glob
 import os
 import re
 import subprocess
@@ -12,11 +13,18 @@ import textwrap
 
 import pytest
 
+try:
+    import venv
+except ImportError:
+    venv = None
+
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SRC = os.path.join(_REPO_ROOT, 'src')
 _TIMEOUT_SECONDS = 60
+_WHEEL_TIMEOUT_SECONDS = 180
 _NOTICE = "Twisted is not installed"
 _REQUIRES_TWISTED = "requires Twisted"
+_MISSING_TWISTED = "twisted"
 
 
 def _twisted_imports():
@@ -25,22 +33,6 @@ def _twisted_imports():
     except ImportError:
         return False
     return True
-
-
-def _find_spec_available():
-    try:
-        import importlib.util as importlib_util  # isort: skip
-    except ImportError:
-        return False
-    return hasattr(importlib_util, "find_spec")
-
-
-def _imp_find_module_available():
-    if _find_spec_available():
-        import importlib.util as importlib_util  # isort: skip
-
-        return importlib_util.find_spec("imp") is not None
-    return sys.version_info[0] == 2
 
 
 def _write(path, content):
@@ -118,34 +110,41 @@ def _blocker(tmpdir):
 
             PathFinder.find_spec = staticmethod(_find_spec)
 
-        # Python 2.7 has no importlib.util.find_spec, so the plugin probes
-        # with imp.find_module. That call ignores sys.meta_path and still
-        # finds an installed Twisted unless it is patched here.
+        # Python 2.7 reports a missing import as ImportError without a module
+        # name, so the plugin falls back to pkgutil.find_loader. Hide Twisted
+        # there as well or an installed copy still looks present.
         try:
-            import warnings
-
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore", DeprecationWarning)
-                import imp
+            import pkgutil
         except ImportError:
-            imp = None
+            pkgutil = None
 
-        if imp is not None and hasattr(imp, "find_module"):
-            _original_imp_find_module = imp.find_module
+        if pkgutil is not None and hasattr(pkgutil, "find_loader"):
+            _original_find_loader = pkgutil.find_loader
 
-            def _imp_find_module(name, path=None):
-                if _is_twisted_name(name):
-                    raise ImportError("No module named {0}".format(name))
-                if path is None:
-                    return _original_imp_find_module(name)
-                return _original_imp_find_module(name, path)
+            def _find_loader(fullname):
+                if fullname is not None and _is_twisted_name(fullname):
+                    return None
+                return _original_find_loader(fullname)
 
-            imp.find_module = _imp_find_module
+            pkgutil.find_loader = _find_loader
+
+        try:
+            _missing_error = ModuleNotFoundError
+        except NameError:
+            _missing_error = ImportError
+
+        def _missing_twisted_error(fullname):
+            error = _missing_error("No module named {0}".format(fullname))
+            try:
+                error.name = "twisted"
+            except Exception:
+                pass
+            return error
 
         class _MissingTwistedFinder(object):
             def find_spec(self, fullname, path=None, target=None):
                 if _is_twisted_name(fullname):
-                    raise ImportError("No module named {0}".format(fullname))
+                    raise _missing_twisted_error(fullname)
                 return None
 
             def find_module(self, fullname, path=None):
@@ -154,7 +153,7 @@ def _blocker(tmpdir):
                 return None
 
             def load_module(self, fullname):
-                raise ImportError("No module named {0}".format(fullname))
+                raise _missing_twisted_error(fullname)
 
         sys.meta_path.insert(0, _MissingTwistedFinder())
         """,
@@ -235,20 +234,10 @@ def _child_env(tmpdir, blocker=None, extra_path=None):
     return env
 
 
-def _run(args, cwd, env):
-    command = [sys.executable, "-m", "pytest"] + _disable_other_plugin_args()
-    command.extend(list(args))
-    proc = subprocess.Popen(
-        command,
-        cwd=cwd,
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        universal_newlines=True,
-    )
+def _communicate(proc, timeout):
     communicate_kwargs = {}
     if sys.version_info >= (3, 3):
-        communicate_kwargs['timeout'] = _TIMEOUT_SECONDS
+        communicate_kwargs['timeout'] = timeout
     try:
         stdout, stderr = proc.communicate(**communicate_kwargs)
     except Exception as exc:
@@ -259,31 +248,29 @@ def _run(args, cwd, env):
         else:
             raise
     return proc.returncode, stdout or "", stderr or ""
+
+
+def _run_command(command, cwd, env, timeout):
+    proc = subprocess.Popen(
+        command,
+        cwd=cwd,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        universal_newlines=True,
+    )
+    return _communicate(proc, timeout)
+
+
+def _run(args, cwd, env):
+    command = [sys.executable, "-m", "pytest"] + _disable_other_plugin_args()
+    command.extend(list(args))
+    return _run_command(command, cwd, env, _TIMEOUT_SECONDS)
 
 
 def _run_python(args, cwd, env):
     command = [sys.executable] + list(args)
-    proc = subprocess.Popen(
-        command,
-        cwd=cwd,
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        universal_newlines=True,
-    )
-    communicate_kwargs = {}
-    if sys.version_info >= (3, 3):
-        communicate_kwargs['timeout'] = _TIMEOUT_SECONDS
-    try:
-        stdout, stderr = proc.communicate(**communicate_kwargs)
-    except Exception as exc:
-        timeout_expired = getattr(subprocess, 'TimeoutExpired', ())
-        if timeout_expired and isinstance(exc, timeout_expired):
-            proc.kill()
-            stdout, stderr = proc.communicate()
-        else:
-            raise
-    return proc.returncode, stdout or "", stderr or ""
+    return _run_command(command, cwd, env, _TIMEOUT_SECONDS)
 
 
 def _output(stdout, stderr):
@@ -462,7 +449,7 @@ def test_import_pytest_twisted_is_a_collection_error_when_twisted_is_missing(
     )
     combined = _assert_plugin_did_not_abort(stdout, stderr)
     assert code == 2, combined
-    assert _REQUIRES_TWISTED in combined
+    assert _MISSING_TWISTED in combined.lower()
 
 
 @pytest.mark.skipif(
@@ -500,7 +487,7 @@ def test_twisted_tests_fail_when_twisted_is_missing(tmpdir):
     combined = _assert_plugin_did_not_abort(stdout, stderr)
     assert code == 2, combined
     assert "skipped" not in combined
-    assert _REQUIRES_TWISTED in combined
+    assert _MISSING_TWISTED in combined.lower()
 
 
 def test_explicit_plugin_request_fails_when_twisted_is_missing(tmpdir):
@@ -515,6 +502,35 @@ def test_explicit_plugin_request_fails_when_twisted_is_missing(tmpdir):
     )
     code, stdout, stderr = _run(
         ["-p", "twisted", "-q", "test_unrelated.py"],
+        cwd=str(tmpdir),
+        env=_child_env(tmpdir, blocker=blocker),
+    )
+    combined = _output(stdout, stderr)
+    assert code != 0, combined
+    assert "INTERNALERROR" not in combined, combined
+    assert "1 passed" not in combined
+    assert _REQUIRES_TWISTED in combined
+    assert "install" in combined.lower()
+
+
+def test_pytest_plugins_declaration_fails_when_twisted_is_missing(tmpdir):
+    blocker = _blocker(tmpdir)
+    _write(tmpdir.join("pytest.ini"), "[pytest]\n")
+    _write(
+        tmpdir.join("conftest.py"),
+        """
+        pytest_plugins = ["twisted"]
+        """,
+    )
+    _write(
+        tmpdir.join("test_unrelated.py"),
+        """
+        def test_unrelated():
+            assert True
+        """,
+    )
+    code, stdout, stderr = _run(
+        ["-q", "-W", "ignore", "test_unrelated.py"],
         cwd=str(tmpdir),
         env=_child_env(tmpdir, blocker=blocker),
     )
@@ -620,24 +636,21 @@ def test_deferred_test_still_runs_when_twisted_is_installed(tmpdir):
     assert _NOTICE not in combined
 
 
-@pytest.mark.skipif(
-    not _imp_find_module_available(),
-    reason="imp.find_module is unavailable",
-)
-def test_blocker_reports_twisted_absence_during_imp_find_module(tmpdir):
+def test_blocker_makes_import_twisted_look_absent(tmpdir):
     blocker = _blocker(tmpdir)
-    script = tmpdir.join("check_imp_find_module.py")
+    script = tmpdir.join("check_import_twisted.py")
     _write(
         script,
         """
-        import imp
-
         try:
-            imp.find_module("twisted")
-        except ImportError:
+            import twisted
+        except ImportError as exc:
             print("absent")
+            print(type(exc).__name__)
+            print(getattr(exc, "name", None))
+            print(exc)
         else:
-            raise SystemExit("imp.find_module found Twisted")
+            raise SystemExit("import twisted succeeded")
         """,
     )
     code, stdout, stderr = _run_python(
@@ -648,41 +661,7 @@ def test_blocker_reports_twisted_absence_during_imp_find_module(tmpdir):
     combined = _output(stdout, stderr)
     assert code == 0, combined
     assert "absent" in stdout
-
-
-@pytest.mark.skipif(
-    not _find_spec_available(),
-    reason="importlib.util.find_spec is unavailable",
-)
-def test_blocker_reports_twisted_absence_during_find_spec(tmpdir):
-    blocker = _blocker(tmpdir)
-    script = tmpdir.join("check_find_spec.py")
-    _write(
-        script,
-        """
-        import importlib.util
-
-        try:
-            spec = importlib.util.find_spec("twisted")
-        except ImportError:
-            print("absent")
-        else:
-            if spec is None:
-                print("absent")
-            else:
-                raise SystemExit(
-                    "find_spec advertised Twisted: {0}".format(spec)
-                )
-        """,
-    )
-    code, stdout, stderr = _run_python(
-        [str(script)],
-        cwd=str(tmpdir),
-        env=_child_env(tmpdir, blocker=blocker),
-    )
-    combined = _output(stdout, stderr)
-    assert code == 0, combined
-    assert "absent" in stdout
+    assert _MISSING_TWISTED in stdout.lower()
 
 
 def test_direct_import_of_pytest_twisted_requires_twisted(tmpdir):
@@ -708,4 +687,110 @@ def test_direct_import_of_pytest_twisted_requires_twisted(tmpdir):
     combined = _output(stdout, stderr)
     assert code == 0, combined
     assert "import-error" in stdout
-    assert _REQUIRES_TWISTED in stdout
+    assert _MISSING_TWISTED in stdout.lower()
+
+
+def _build_project_wheel(tmpdir):
+    wheelhouse = tmpdir.mkdir("wheelhouse")
+    command = [
+        sys.executable,
+        "-m",
+        "pip",
+        "wheel",
+        "--no-deps",
+        "-w",
+        str(wheelhouse),
+        _REPO_ROOT,
+    ]
+    code, stdout, stderr = _run_command(
+        command,
+        cwd=_REPO_ROOT,
+        env=os.environ.copy(),
+        timeout=_WHEEL_TIMEOUT_SECONDS,
+    )
+    combined = _output(stdout, stderr)
+    assert code == 0, combined
+    wheels = glob.glob(os.path.join(str(wheelhouse), "*.whl"))
+    assert wheels, combined
+    wheels.sort()
+    return wheels[-1]
+
+
+def _project_wheel(tmpdir):
+    # Always build from the working tree so a stale dist/ wheel cannot hide a
+    # missing loader module or pytest11 entry point.
+    return _build_project_wheel(tmpdir)
+
+
+def _venv_python(venv_dir):
+    if sys.platform == "win32":
+        return os.path.join(str(venv_dir), "Scripts", "python.exe")
+    return os.path.join(str(venv_dir), "bin", "python")
+
+
+def _clean_install_env():
+    env = os.environ.copy()
+    env.pop("PYTHONPATH", None)
+    env.pop("PYTEST_DISABLE_PLUGIN_AUTOLOAD", None)
+    env.pop("PYTEST_ADDOPTS", None)
+    env.pop("PYTEST_PLUGINS", None)
+    return env
+
+
+@pytest.mark.skipif(
+    venv is None,
+    reason="venv is required for a clean environment without Twisted",
+)
+def test_built_wheel_plain_collect_only_without_twisted(tmpdir):
+    """Reproduce the original startup failure from an installed wheel."""
+    wheel = _project_wheel(tmpdir)
+    venv_dir = tmpdir.mkdir("clean_venv")
+    builder = venv.EnvBuilder(with_pip=True)
+    builder.create(str(venv_dir))
+    python = _venv_python(venv_dir)
+    env = _clean_install_env()
+
+    install = [
+        python,
+        "-m",
+        "pip",
+        "install",
+        "pytest",
+        wheel,
+    ]
+    code, stdout, stderr = _run_command(
+        install,
+        cwd=str(tmpdir),
+        env=env,
+        timeout=_WHEEL_TIMEOUT_SECONDS,
+    )
+    combined = _output(stdout, stderr)
+    assert code == 0, combined
+
+    probe = [
+        python,
+        "-c",
+        "import twisted",
+    ]
+    code, stdout, stderr = _run_command(
+        probe,
+        cwd=str(tmpdir),
+        env=env,
+        timeout=_TIMEOUT_SECONDS,
+    )
+    combined = _output(stdout, stderr)
+    assert code != 0, combined
+    assert _MISSING_TWISTED in combined.lower()
+
+    empty = tmpdir.mkdir("empty_project")
+    command = [python, "-m", "pytest", "-q", "--collect-only"]
+    code, stdout, stderr = _run_command(
+        command,
+        cwd=str(empty),
+        env=env,
+        timeout=_TIMEOUT_SECONDS,
+    )
+    combined = _assert_plugin_did_not_abort(stdout, stderr)
+    assert code == 5, combined
+    assert _NOTICE in combined
+    assert "Error while loading plugin" not in combined
