@@ -18,14 +18,27 @@ try:
 except NameError:
     _ModuleNotFoundError = None
 
+try:
+    _STRING_TYPES = basestring
+except NameError:
+    _STRING_TYPES = str
+
 
 def _twisted_import_means_absent(exc):
     """Return True when an import failure means Twisted itself is missing."""
     if _ModuleNotFoundError is not None:
         missing_name = getattr(exc, 'name', None)
-        return isinstance(exc, _ModuleNotFoundError) and missing_name == (
-            'twisted'
-        )
+        if not isinstance(exc, _ModuleNotFoundError):
+            return False
+        if missing_name == 'twisted':
+            return True
+        if missing_name != 'twisted.internet':
+            return False
+        # A leftover namespace directory can import as twisted without
+        # providing Twisted. A regular package missing twisted.internet is
+        # a broken install and must keep its import error.
+        twisted = sys.modules.get('twisted')
+        return twisted is None or getattr(twisted, '__file__', None) is None
 
     # Python 2.7 ImportError has no module name.  Look Twisted up only after
     # the import has already failed.
@@ -39,7 +52,9 @@ def _twisted_import_means_absent(exc):
 def _twisted_available():
     """Import Twisted once.  Absent is optional; a broken install is not."""
     try:
-        import twisted  # noqa: F401
+        # Probe the module pytest-twisted actually imports. A leftover
+        # twisted/ directory can still import as a namespace package.
+        import twisted.internet  # noqa: F401
     except ImportError as exc:
         if _twisted_import_means_absent(exc):
             return False
@@ -78,7 +93,7 @@ else:
     def _names_from_plugin_spec(spec):
         if spec is None:
             return []
-        if isinstance(spec, str):
+        if isinstance(spec, _STRING_TYPES):
             return [
                 name.strip()
                 for name in spec.split(",")
@@ -98,7 +113,25 @@ else:
         env_plugins = os.environ.get('PYTEST_PLUGINS', "")
         if env_plugins:
             names.extend(env_plugins.split(","))
-        return [name.strip() for name in names if name and name.strip()]
+        names.extend(_invocation_plugin_names(config))
+        return [
+            name.strip()
+            for name in names
+            if name and isinstance(name, _STRING_TYPES) and name.strip()
+        ]
+
+    def _invocation_plugin_names(config):
+        names = []
+        invocation = getattr(config, 'invocation_params', None)
+        plugins = getattr(invocation, 'plugins', None) or []
+        for plugin in plugins:
+            if isinstance(plugin, _STRING_TYPES):
+                names.append(plugin)
+                continue
+            plugin_name = getattr(plugin, '__name__', None)
+            if plugin_name:
+                names.append(plugin_name)
+        return names
 
     def _pytest_plugins_request_twisted(plugin):
         declared = _names_from_plugin_spec(
@@ -145,9 +178,20 @@ else:
             reactor = getattr(getattr(config, 'option', None), "reactor", None)
         return reactor is not None
 
+    def _plugin_by_name(manager, name):
+        getter = getattr(manager, 'get_plugin', None)
+        if getter is None:
+            getter = getattr(manager, 'getplugin', None)
+        if getter is None:
+            return None
+        return getter(name)
+
     def _report_notice(config, message):
         """Show the notice when a warning filter turns it into an error."""
-        reporter = config.pluginmanager.get_plugin('terminalreporter')
+        reporter = _plugin_by_name(
+            config.pluginmanager,
+            'terminalreporter',
+        )
         if reporter is not None:
             reporter.write_line(message)
             return
@@ -179,10 +223,65 @@ else:
         except warning_type:
             _report_notice(config, _INACTIVE_NOTICE)
 
+    _collected_python_files = []
+
+    def _collector_filesystem_path(collector):
+        path = getattr(collector, 'path', None)
+        if path is None:
+            path = getattr(collector, 'fspath', None)
+        if path is None:
+            return None
+        return str(path)
+
+    def _normalized_python_file(path):
+        if not path:
+            return None
+        if path.endswith('.pyc') or path.endswith('.pyo'):
+            path = path[:-1]
+        if not path.endswith('.py'):
+            return None
+        return os.path.normcase(os.path.abspath(path))
+
+    def _module_python_file(module):
+        return _normalized_python_file(getattr(module, '__file__', None))
+
+    def pytest_sessionstart(session):
+        """Forget collectors from an earlier pytest.main() call."""
+        del _collected_python_files[:]
+
+    def pytest_collectstart(collector):
+        """Record Python files collected in this session without importing."""
+        path = _normalized_python_file(_collector_filesystem_path(collector))
+        if path is not None:
+            _collected_python_files.append(path)
+
     def pytest_plugin_registered(plugin, plugin_name=None, manager=None):
         """Fail when a conftest pytest_plugins entry requests Twisted."""
         if _pytest_plugins_request_twisted(plugin):
             raise pytest.UsageError(_REQUIRES_TWISTED)
+
+    def pytest_collection_modifyitems(session, config, items):
+        """Fail when a collected test module requests Twisted."""
+        seen = set()
+        modules = []
+        collected = set(_collected_python_files)
+        for item in items:
+            module = getattr(item, 'module', None)
+            if module is None or id(module) in seen:
+                continue
+            seen.add(id(module))
+            modules.append(module)
+        for module in list(sys.modules.values()):
+            if module is None or id(module) in seen:
+                continue
+            module_file = _module_python_file(module)
+            if module_file is None or module_file not in collected:
+                continue
+            seen.add(id(module))
+            modules.append(module)
+        for module in modules:
+            if _pytest_plugins_request_twisted(module):
+                raise pytest.UsageError(_REQUIRES_TWISTED)
 
     def pytest_addoption(parser):
         """Register --reactor so an explicit request can fail clearly."""
@@ -195,6 +294,7 @@ else:
 
     def pytest_configure(config):
         """Keep Twisted hooks inactive, or fail if the suite asked for them."""
+        del _collected_python_files[:]
         if _explicit_twisted_request(config):
             raise pytest.UsageError(_REQUIRES_TWISTED)
         _emit_inactive_notice(config)

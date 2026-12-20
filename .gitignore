@@ -18,6 +18,7 @@ ID
 __pycache__/
 /pytest_twisted.egg-info/
 /src/pytest_twisted.egg-info/
+/build/
 /dist/
 /.tox/
 /README.html
