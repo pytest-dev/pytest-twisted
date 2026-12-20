@@ -245,8 +245,13 @@ def _communicate(proc, timeout):
         if timeout_expired and isinstance(exc, timeout_expired):
             proc.kill()
             stdout, stderr = proc.communicate()
-        else:
-            raise
+            raise AssertionError(
+                "child process timed out after {0} seconds\n{1}".format(
+                    timeout,
+                    _output(stdout or "", stderr or ""),
+                )
+            )
+        raise
     return proc.returncode, stdout or "", stderr or ""
 
 
@@ -356,6 +361,47 @@ def test_unrelated_test_passes_when_twisted_is_missing(tmpdir):
     assert code == 0, combined
     assert "1 passed" in combined
     assert _NOTICE in combined
+
+
+def test_missing_original_stderr_does_not_abort_when_warnings_are_errors(
+    tmpdir,
+):
+    blocker = _blocker(tmpdir)
+    _write(
+        tmpdir.join("pytest.ini"),
+        """
+        [pytest]
+        filterwarnings = error
+        """,
+    )
+    _write(
+        tmpdir.join("test_unrelated.py"),
+        """
+        def test_unrelated():
+            assert True
+        """,
+    )
+    script = tmpdir.join("invoke_without_original_stderr.py")
+    _write(
+        script,
+        """
+        import sys
+        import pytest
+
+        sys.__stderr__ = None
+        args = ["-q", "-W", "error", "test_unrelated.py"] + {0!r}
+        raise SystemExit(pytest.main(args))
+        """.format(_disable_other_plugin_args()),
+    )
+    code, stdout, stderr = _run_python(
+        [str(script)],
+        cwd=str(tmpdir),
+        env=_child_env(tmpdir, blocker=blocker),
+    )
+    combined = _assert_plugin_did_not_abort(stdout, stderr)
+    assert code == 0, combined
+    assert "1 passed" in combined
+    assert "AttributeError" not in combined
 
 
 def test_unrelated_test_passes_when_notice_warning_is_an_error(tmpdir):
@@ -657,11 +703,15 @@ def test_reactor_option_fails_when_twisted_is_missing(tmpdir, reactor):
     assert "install" in combined.lower()
 
 
-def _namespace_twisted(tmpdir):
+def _namespace_twisted(tmpdir, with_internet=False):
     """Leave a Twisted namespace directory with no package modules."""
     root = tmpdir.mkdir("namespace_twisted")
-    plugins = root.mkdir("twisted").mkdir("plugins")
+    package = root.mkdir("twisted")
+    plugins = package.mkdir("plugins")
     _write(plugins.join("dropin.cache"), "leftover\n")
+    if with_internet:
+        internet = package.mkdir("internet")
+        _write(internet.join("dropin.cache"), "leftover\n")
     blocker = tmpdir.mkdir("namespace_blocker")
     _write(
         blocker.join("sitecustomize.py"),
@@ -713,6 +763,126 @@ def test_leftover_twisted_namespace_does_not_abort_pytest(tmpdir):
     assert _NOTICE in combined
 
 
+@pytest.mark.skipif(
+    sys.version_info < (3, 3),
+    reason="namespace packages require Python 3.3 or later",
+)
+def test_leftover_twisted_internet_namespace_does_not_abort_pytest(tmpdir):
+    leftover, blocker = _namespace_twisted(tmpdir, with_internet=True)
+    _write(tmpdir.join("pytest.ini"), "[pytest]\n")
+    code, stdout, stderr = _run(
+        ["-q", "--collect-only"],
+        cwd=str(tmpdir),
+        env=_child_env(tmpdir, blocker=blocker, extra_path=leftover),
+    )
+    combined = _assert_plugin_did_not_abort(stdout, stderr)
+    assert code == 5, combined
+    assert _NOTICE in combined
+
+
+@pytest.mark.skipif(
+    sys.version_info < (3, 5),
+    reason="importlib.util.LazyLoader requires Python 3.5 or later",
+)
+def test_lazy_unrelated_module_does_not_abort_collection(tmpdir):
+    blocker = _blocker(tmpdir)
+    _write(tmpdir.join("pytest.ini"), "[pytest]\n")
+    _write(
+        tmpdir.join("lazy_optional.py"),
+        """
+        raise ImportError("lazy optional dependency missing")
+        """,
+    )
+    _write(
+        tmpdir.join("test_unrelated.py"),
+        """
+        def test_unrelated():
+            assert True
+        """,
+    )
+    script = tmpdir.join("invoke_with_lazy_module.py")
+    _write(
+        script,
+        """
+        import importlib.machinery
+        import importlib.util
+        import sys
+        import pytest
+
+        lazy_path = sys.argv[1]
+        loader = importlib.machinery.SourceFileLoader(
+            "lazy_optional",
+            lazy_path,
+        )
+        spec = importlib.util.spec_from_loader("lazy_optional", loader)
+        spec.loader = importlib.util.LazyLoader(loader)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["lazy_optional"] = module
+        spec.loader.exec_module(module)
+        args = ["-q", "test_unrelated.py"] + {0!r}
+        raise SystemExit(pytest.main(args))
+        """.format(_disable_other_plugin_args()),
+    )
+    code, stdout, stderr = _run_python(
+        [str(script), str(tmpdir.join("lazy_optional.py"))],
+        cwd=str(tmpdir),
+        env=_child_env(tmpdir, blocker=blocker),
+    )
+    combined = _assert_plugin_did_not_abort(stdout, stderr)
+    assert code == 0, combined
+    assert "1 passed" in combined
+    assert "lazy optional dependency missing" not in combined
+    assert _NOTICE in combined
+
+
+def test_regular_twisted_with_namespace_internet_is_surfaced(tmpdir):
+    root = tmpdir.mkdir("regular_twisted_namespace_internet")
+    package = root.mkdir("twisted")
+    internet = package.mkdir("internet")
+    _write(package.join("__init__.py"), "# regular package\n")
+    _write(internet.join("dropin.cache"), "leftover\n")
+    _write(tmpdir.join("pytest.ini"), "[pytest]\n")
+    _write(
+        tmpdir.join("test_unrelated.py"),
+        """
+        def test_unrelated():
+            assert True
+        """,
+    )
+    code, stdout, stderr = _run(
+        ["-q", "test_unrelated.py"],
+        cwd=str(tmpdir),
+        env=_child_env(tmpdir, extra_path=root),
+    )
+    combined = _output(stdout, stderr)
+    assert code != 0, combined
+    assert "defer" in combined or "twisted.internet" in combined
+    assert _NOTICE not in combined
+
+
+def test_regular_twisted_init_missing_internet_is_surfaced(tmpdir):
+    root = tmpdir.mkdir("regular_twisted_init_missing_internet")
+    package = root.mkdir("twisted")
+    _write(package.join("__init__.py"), "import twisted.internet\n")
+    _write(tmpdir.join("pytest.ini"), "[pytest]\n")
+    _write(
+        tmpdir.join("test_unrelated.py"),
+        """
+        def test_unrelated():
+            assert True
+        """,
+    )
+    code, stdout, stderr = _run(
+        ["-q", "test_unrelated.py"],
+        cwd=str(tmpdir),
+        env=_child_env(tmpdir, extra_path=root),
+    )
+    combined = _output(stdout, stderr)
+    assert code != 0, combined
+    assert "twisted.internet" in combined
+    assert _NOTICE not in combined
+
+
 def test_broken_regular_twisted_missing_internet_is_surfaced(tmpdir):
     root = tmpdir.mkdir("broken_regular_twisted")
     package = root.mkdir("twisted")
@@ -734,6 +904,67 @@ def test_broken_regular_twisted_missing_internet_is_surfaced(tmpdir):
     assert code != 0, combined
     assert "twisted.internet" in combined
     assert _NOTICE not in combined
+
+
+def _link_directory(link, target):
+    try:
+        os.symlink(str(target), str(link))
+        return True
+    except (AttributeError, NotImplementedError, OSError):
+        pass
+    if sys.platform != "win32":
+        return False
+    code = subprocess.call(
+        ["cmd", "/c", "mklink", "/J", str(link), str(target)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    return code == 0
+
+
+def test_symlinked_empty_module_pytest_plugins_fails_when_twisted_is_missing(
+    tmpdir,
+):
+    blocker = _blocker(tmpdir)
+    real = tmpdir.mkdir("real_support")
+    collected = tmpdir.join("collected_support")
+    _write(tmpdir.join("pytest.ini"), "[pytest]\n")
+    _write(
+        real.join("test_support.py"),
+        """
+        pytest_plugins = ["twisted"]
+        """,
+    )
+    _write(
+        tmpdir.join("conftest.py"),
+        """
+        import test_support
+        """,
+    )
+    _write(
+        tmpdir.join("test_plain.py"),
+        """
+        def test_plain():
+            assert True
+        """,
+    )
+    if not _link_directory(collected, real):
+        pytest.skip("directory links are unavailable")
+    env = _child_env(tmpdir, blocker=blocker)
+    env["PYTHONPATH"] = os.pathsep.join(
+        [str(real), env["PYTHONPATH"]],
+    )
+    code, stdout, stderr = _run(
+        ["-q", "-W", "ignore", "collected_support", "test_plain.py"],
+        cwd=str(tmpdir),
+        env=env,
+    )
+    combined = _output(stdout, stderr)
+    assert code != 0, combined
+    assert "INTERNALERROR" not in combined, combined
+    assert "1 passed" not in combined
+    assert _REQUIRES_TWISTED in combined
+    assert "install" in combined.lower()
 
 
 def test_empty_test_module_pytest_plugins_fails_when_twisted_is_missing(
@@ -879,10 +1110,21 @@ def test_deferred_test_still_runs_when_twisted_is_installed(tmpdir):
         """
         from twisted.internet import defer, reactor
 
+        _completed = []
+
         def test_succeed():
             deferred = defer.Deferred()
+
+            def _mark_complete(result):
+                _completed.append(result)
+                return result
+
+            deferred.addCallback(_mark_complete)
             reactor.callLater(0.01, deferred.callback, 1)
             return deferred
+
+        def teardown_module(module):
+            assert _completed == [1]
         """,
     )
     code, stdout, stderr = _run(
@@ -894,6 +1136,74 @@ def test_deferred_test_still_runs_when_twisted_is_installed(tmpdir):
     assert code == 0, combined
     assert "1 passed" in combined
     assert _NOTICE not in combined
+
+
+@pytest.mark.skipif(
+    not hasattr(subprocess, "TimeoutExpired"),
+    reason="subprocess timeouts require Python 3.3 or later",
+)
+def test_child_timeout_fails_instead_of_returning_output(tmpdir):
+    script = tmpdir.join("hang.py")
+    _write(
+        script,
+        """
+            import sys
+            import time
+            sys.stdout.write("requires Twisted")
+            sys.stdout.write(chr(10))
+            sys.stdout.flush()
+            time.sleep(5)
+        """,
+    )
+    try:
+        _run_command(
+            [sys.executable, str(script)],
+            cwd=str(tmpdir),
+            env=os.environ.copy(),
+            timeout=1,
+        )
+    except AssertionError as exc:
+        assert "timed out" in str(exc)
+        assert "requires Twisted" in str(exc)
+    else:
+        raise AssertionError("timed-out child was treated as a finished run")
+
+
+def test_pytest_main_module_plugin_request_fails_when_twisted_is_missing(
+    tmpdir,
+):
+    blocker = _blocker(tmpdir)
+    _write(tmpdir.join("pytest.ini"), "[pytest]\n")
+    _write(
+        tmpdir.join("test_plain.py"),
+        """
+        def test_plain():
+            assert True
+        """,
+    )
+    script = tmpdir.join("invoke_pytest_main_module.py")
+    _write(
+        script,
+        """
+        import pytest
+
+        args = ["-q", "-W", "ignore", "test_plain.py"] + {0!r}
+        raise SystemExit(
+            pytest.main(args, plugins=["pytest_twisted_plugin"])
+        )
+        """.format(_disable_other_plugin_args()),
+    )
+    code, stdout, stderr = _run_python(
+        [str(script)],
+        cwd=str(tmpdir),
+        env=_child_env(tmpdir, blocker=blocker),
+    )
+    combined = _output(stdout, stderr)
+    assert code != 0, combined
+    assert "INTERNALERROR" not in combined, combined
+    assert "1 passed" not in combined
+    assert _REQUIRES_TWISTED in combined
+    assert "install" in combined.lower()
 
 
 def test_blocker_makes_import_twisted_look_absent(tmpdir):
