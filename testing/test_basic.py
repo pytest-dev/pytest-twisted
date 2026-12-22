@@ -1009,6 +1009,78 @@ def test_wrong_reactor_with_asyncio(testdir, cmd_opts, request):
     assert "WrongReactorAlreadyInstalledError" in rr.stderr.str()
 
 
+def test_asyncio_reactor_no_deprecation_warning(testdir, request):
+    skip_if_reactor_not(request, "asyncio")
+    test_file = """
+    import asyncio
+
+    def test_succeed():
+        assert asyncio.get_event_loop() is not None
+    """
+    testdir.makepyfile(test_file)
+    rr = testdir.run(
+        sys.executable,
+        "-W",
+        "default",
+        "-m",
+        "pytest",
+        "-v",
+        "--reactor=asyncio",
+        timeout=2 * timeout,
+    )
+    assert_outcomes(rr, {"passed": 1})
+    combined_output = rr.stdout.str() + rr.stderr.str()
+    assert "There is no current event loop" not in combined_output
+
+
+def test_init_asyncio_reactor_without_current_event_loop(testdir, request):
+    skip_if_reactor_not(request, "asyncio")
+    script = """
+    import asyncio
+    import sys
+    import pytest_twisted
+
+    if sys.platform == 'win32' and sys.version_info < (3, 14):
+        asyncio.set_event_loop_policy(
+            asyncio.WindowsSelectorEventLoopPolicy()
+        )
+
+    pytest_twisted.init_asyncio_reactor()
+    assert asyncio.get_event_loop() is not None
+    """
+    testdir.makepyfile(run_init=script)
+    rr = testdir.run(
+        sys.executable, "-W", "error", "run_init.py", timeout=2 * timeout
+    )
+    assert rr.ret == 0, format_run_result_output_for_assert(rr)
+
+
+def test_init_asyncio_reactor_reuses_existing_event_loop(testdir, request):
+    skip_if_reactor_not(request, "asyncio")
+    script = """
+    import asyncio
+    import sys
+    import pytest_twisted
+
+    if sys.platform == 'win32':
+        loop = asyncio.SelectorEventLoop()
+    else:
+        loop = asyncio.new_event_loop()
+
+    asyncio.set_event_loop(loop)
+    pytest_twisted.init_asyncio_reactor()
+
+    from twisted.internet import reactor
+
+    assert reactor._asyncioEventloop is loop
+    """
+    testdir.makepyfile(run_reuse=script)
+    rr = testdir.run(
+        sys.executable, "-W", "error", "run_reuse.py", timeout=2 * timeout
+    )
+    assert rr.ret == 0, format_run_result_output_for_assert(rr)
+
+
 @skip_if_no_async_generators()
 def test_async_fixture_module_scope(testdir, cmd_opts):
     test_file = """
