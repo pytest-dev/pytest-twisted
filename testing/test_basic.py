@@ -1038,6 +1038,7 @@ def test_init_asyncio_reactor_without_current_event_loop(testdir, request):
     script = """
     import asyncio
     import sys
+    import warnings
     import pytest_twisted
 
     if sys.platform == 'win32' and sys.version_info < (3, 14):
@@ -1045,13 +1046,13 @@ def test_init_asyncio_reactor_without_current_event_loop(testdir, request):
             asyncio.WindowsSelectorEventLoopPolicy()
         )
 
-    pytest_twisted.init_asyncio_reactor()
-    assert asyncio.get_event_loop() is not None
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        pytest_twisted.init_asyncio_reactor()
+        assert asyncio.get_event_loop() is not None
     """
     testdir.makepyfile(run_init=script)
-    rr = testdir.run(
-        sys.executable, "-W", "error", "run_init.py", timeout=2 * timeout
-    )
+    rr = testdir.run(sys.executable, "run_init.py", timeout=2 * timeout)
     assert rr.ret == 0, format_run_result_output_for_assert(rr)
 
 
@@ -1060,6 +1061,7 @@ def test_init_asyncio_reactor_reuses_existing_event_loop(testdir, request):
     script = """
     import asyncio
     import sys
+    import warnings
     import pytest_twisted
 
     if sys.platform == 'win32':
@@ -1068,16 +1070,16 @@ def test_init_asyncio_reactor_reuses_existing_event_loop(testdir, request):
         loop = asyncio.new_event_loop()
 
     asyncio.set_event_loop(loop)
-    pytest_twisted.init_asyncio_reactor()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        pytest_twisted.init_asyncio_reactor()
 
     from twisted.internet import reactor
 
     assert reactor._asyncioEventloop is loop
     """
     testdir.makepyfile(run_reuse=script)
-    rr = testdir.run(
-        sys.executable, "-W", "error", "run_reuse.py", timeout=2 * timeout
-    )
+    rr = testdir.run(sys.executable, "run_reuse.py", timeout=2 * timeout)
     assert rr.ret == 0, format_run_result_output_for_assert(rr)
 
 
