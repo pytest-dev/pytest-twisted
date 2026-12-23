@@ -7,4 +7,5 @@ include setup.cfg
 include setup.py
 include testing/conftest.py
 include testing/test_basic.py
+include testing/test_missing_twisted.py
 include tox.ini

@@ -266,6 +266,42 @@ jobs:
         run: |
           tox --installpkg dist/*.whl -v -e "${{ matrix.python.tox }}-${{ matrix.reactor.tox }}reactor"
 
+  wheel-without-twisted:
+    name: Wheel without Twisted
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+          path: dist/
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          architecture: x64
+      - name: Start pytest from the built wheel without Twisted
+        shell: bash
+        run: |
+          python -m venv clean
+          clean/bin/pip install --upgrade pip
+          clean/bin/pip install pytest dist/*.whl
+          if clean/bin/python -c "import twisted"; then
+            echo "Twisted should be absent in the clean environment"
+            exit 1
+          fi
+          mkdir empty
+          set +e
+          output=$(cd empty && ../clean/bin/python -m pytest -q --collect-only 2>&1)
+          code=$?
+          set -e
+          printf '%s\n' "$output"
+          printf '%s\n' "$output" | grep -F "Twisted is not installed"
+          if printf '%s\n' "$output" | grep -F "Error while loading plugin"; then
+            exit 1
+          fi
+          test "$code" -eq 5
+
   linting:
     name: Linting
     runs-on: ubuntu-latest
@@ -294,6 +330,7 @@ jobs:
     needs:
       - build
       - test
+      - wheel-without-twisted
       - linting
     steps:
       - uses: actions/download-artifact@v7
@@ -312,6 +349,7 @@ jobs:
     needs:
       - build
       - test
+      - wheel-without-twisted
       - linting
       - publish
     steps:
