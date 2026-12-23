@@ -1351,3 +1351,57 @@ def test_hypothesis_inline_callbacks_fails(testdir, cmd_opts):
     testdir.makepyfile(test_file)
     rr = testdir.run(*cmd_opts, timeout=3 * timeout)
     assert_outcomes(rr, {"failed": 1})
+
+
+def run_with_asyncio_reactor(testdir, code):
+    # In a separate script, because pytest would hide the warnings and the
+    # reactor can only be installed once in each process.
+    script = testdir.makepyfile(
+        script="""
+        import asyncio
+        import sys
+        import warnings
+
+        import pytest_twisted
+
+        warnings.filterwarnings(
+            "error", "There is no current event loop", DeprecationWarning,
+        )
+        """
+        + code
+    )
+    rr = testdir.run(sys.executable, script, timeout=timeout)
+    assert rr.ret == 0, format_run_result_output_for_assert(rr)
+
+
+def test_init_asyncio_reactor_without_event_loop(testdir, request):
+    skip_if_reactor_not(request, "asyncio")
+    run_with_asyncio_reactor(testdir, """
+        if sys.platform == "win32" and sys.version_info < (3, 14):
+            asyncio.set_event_loop_policy(
+                asyncio.WindowsSelectorEventLoopPolicy()
+            )
+
+        pytest_twisted.init_asyncio_reactor()
+
+        from twisted.internet import reactor
+
+        assert reactor._asyncioEventloop is asyncio.get_event_loop()
+        reactor.callLater(0, reactor.stop)
+        reactor.run()
+    """)
+
+
+def test_init_asyncio_reactor_uses_the_current_event_loop(testdir, request):
+    skip_if_reactor_not(request, "asyncio")
+    run_with_asyncio_reactor(testdir, """
+        loop = asyncio.SelectorEventLoop()
+        asyncio.set_event_loop(loop)
+
+        pytest_twisted.init_asyncio_reactor()
+
+        from twisted.internet import reactor
+
+        assert reactor._asyncioEventloop is loop
+        assert asyncio.get_event_loop() is loop
+    """)

@@ -428,39 +428,44 @@ def init_qt6_reactor():
 
 def init_asyncio_reactor():
     """Install the Twisted reactor for asyncio."""
+    import asyncio
     from twisted.internet import asyncioreactor
 
-    installer = asyncioreactor.install
-    if sys.platform == 'win32' and sys.version_info >= (3, 14):
-        import asyncio
+    def install():
+        if 'twisted.internet.reactor' in sys.modules:
+            raise error.ReactorAlreadyInstalledError()
 
-        def install_windows_selector():
-            if 'twisted.internet.reactor' in sys.modules:
-                raise error.ReactorAlreadyInstalledError()
-
-            # Twisted needs a selector loop on Windows. Reuse a loop the
-            # caller set, or create one without the deprecated policy API.
+        # Pass the loop explicitly. Without it, Twisted before 26.4 calls the
+        # deprecated get_event_loop() and later versions ignore a loop that
+        # the caller has set.
+        event_loop = None
+        with warnings.catch_warnings():
+            # Python 3.10 to 3.13 may warn here before creating a loop.
+            warnings.filterwarnings(
+                'ignore',
+                message='There is no current event loop',
+                category=DeprecationWarning,
+            )
             try:
                 event_loop = asyncio.get_event_loop()
             except RuntimeError:
-                event_loop = None
+                pass
 
-            if event_loop is not None:
-                asyncioreactor.install(eventloop=event_loop)
-                return
+        if event_loop is not None:
+            asyncioreactor.install(eventloop=event_loop)
+            return
 
-            event_loop = asyncio.SelectorEventLoop()
-            try:
-                asyncioreactor.install(eventloop=event_loop)
-            except BaseException:
-                event_loop.close()
-                raise
-            asyncio.set_event_loop(event_loop)
-
-        installer = install_windows_selector
+        # Not new_event_loop(), Twisted needs a selector loop on Windows.
+        event_loop = asyncio.SelectorEventLoop()
+        try:
+            asyncioreactor.install(eventloop=event_loop)
+        except BaseException:
+            event_loop.close()
+            raise
+        asyncio.set_event_loop(event_loop)
 
     _install_reactor(
-        reactor_installer=installer,
+        reactor_installer=install,
         reactor_type=asyncioreactor.AsyncioSelectorReactor,
     )
 
