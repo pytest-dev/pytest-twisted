@@ -1356,8 +1356,7 @@ def test_hypothesis_inline_callbacks_fails(testdir, cmd_opts):
 def run_with_asyncio_reactor(testdir, code):
     # In a separate script, because pytest would hide the warnings and the
     # reactor can only be installed once in each process.
-    script = testdir.makepyfile(
-        script="""
+    setup = """
         import asyncio
         import sys
         import warnings
@@ -1367,9 +1366,8 @@ def run_with_asyncio_reactor(testdir, code):
         warnings.filterwarnings(
             "error", "There is no current event loop", DeprecationWarning,
         )
-        """
-        + code
-    )
+    """
+    script = testdir.makepyfile(script=setup + code)
     rr = testdir.run(sys.executable, script, timeout=timeout)
     assert rr.ret == 0, format_run_result_output_for_assert(rr)
 
