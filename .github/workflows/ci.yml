@@ -201,6 +201,23 @@ jobs:
               matrix: windows
             arch:
               matrix: arm
+          # Keep macOS on the oldest applicable and newest non-preview CPython.
+          - os:
+              matrix: macos
+            python:
+              tox: py312
+          - os:
+              matrix: macos
+            python:
+              tox: py313
+          - os:
+              matrix: macos
+            python:
+              tox: py314
+          - os:
+              matrix: macos
+            python:
+              implementation: pypy
           # Run the prerelease with the default and asyncio reactors on Linux.
           - python:
               preview: true
