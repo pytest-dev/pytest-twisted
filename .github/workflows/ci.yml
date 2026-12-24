@@ -77,12 +77,6 @@ jobs:
             runs-on: 
               intel: windows-latest
             python_platform: win32
-          - name: 🍎
-            matrix: macos
-            runs-on: 
-              arm: macos-latest
-              intel: macos-15-intel
-            python_platform: darwin
         python:
           - name: CPython 2.7
             tox: py27
@@ -164,19 +158,11 @@ jobs:
             tox: asyncio
             dependencies: asyncio
         arch:
-          - name: ARM
-            matrix: arm
-            setup-python:
-              architecture: arm64
           - name: Intel
             matrix: intel
             setup-python:
               architecture: x64
         exclude:
-          - python:
-              major: 2
-            os:
-              python_platform: darwin
           - python:
               major: 2
             os:
@@ -193,14 +179,6 @@ jobs:
               implementation: pypy
             reactor:
               dependencies: qt
-          - os:
-              matrix: linux
-            arch:
-              matrix: arm
-          - os:
-              matrix: windows
-            arch:
-              matrix: arm
           # Run the prerelease with the default and asyncio reactors on Linux.
           - python:
               preview: true
@@ -208,12 +186,29 @@ jobs:
               matrix: windows
           - python:
               preview: true
-            os:
-              matrix: macos
-          - python:
-              preview: true
             reactor:
               dependencies: qt
+        include:
+          # Keep one Intel smoke test in CI while hosted ARM capacity is limited.
+          - os:
+              name: 🍎
+              matrix: macos
+              runs-on:
+                intel: macos-15-intel
+              python_platform: darwin
+            python:
+              name: CPython 3.15
+              tox: py315
+              action: "3.15"
+            reactor:
+              name: default
+              tox: default
+              dependencies: default
+            arch:
+              name: Intel
+              matrix: intel
+              setup-python:
+                architecture: x64
     steps:
       - uses: actions/checkout@v6
       - name: Enable Problem Matchers

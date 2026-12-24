@@ -1,0 +1,27 @@
+name: macOS ARM
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  schedule:
+    - cron: '47 5 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: macOS ARM smoke
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.15'
+          architecture: arm64
+      - name: Install tox
+        run: python -m pip install tox
+      - name: Test
+        run: python -m tox -v -e py315-defaultreactor
