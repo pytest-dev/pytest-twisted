@@ -102,21 +102,18 @@ jobs:
             docker: "3.12"
             implementation: cpython
             major: 3
-            qt: false
           - name: CPython 3.13
             tox: py313
             action: "3.13"
             docker: "3.13"
             implementation: cpython
             major: 3
-            qt: false
           - name: CPython 3.14
             tox: py314
             action: "3.14"
             docker: "3.14"
             implementation: cpython
             major: 3
-            qt: false
           - name: CPython 3.15
             tox: py315
             action: "3.15"
@@ -198,7 +195,15 @@ jobs:
               dependencies: qt
           # Keep Qt on the oldest applicable and newest non-preview CPython.
           - python:
-              qt: false
+              tox: py312
+            reactor:
+              dependencies: qt
+          - python:
+              tox: py313
+            reactor:
+              dependencies: qt
+          - python:
+              tox: py314
             reactor:
               dependencies: qt
           - os:
