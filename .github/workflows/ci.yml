@@ -80,7 +80,7 @@ jobs:
           - name: 🍎
             matrix: macos
             runs-on: 
-              arm: macos-15
+              arm: xcode-27
               intel: macos-15-intel
             python_platform: darwin
         python:
