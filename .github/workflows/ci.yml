@@ -257,7 +257,7 @@ jobs:
       - name: Install
         run: |
           pip install tox
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist/
@@ -296,7 +296,7 @@ jobs:
       - test
       - linting
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist/
