@@ -269,6 +269,11 @@ def _run(args, cwd, env):
     return _run_command(command, cwd, env, _TIMEOUT_SECONDS)
 
 
+def _run_python(args, cwd, env):
+    command = [sys.executable] + list(args)
+    return _run_command(command, cwd, env, _TIMEOUT_SECONDS)
+
+
 def _output(stdout, stderr):
     return "---- stdout\n{0}\n---- stderr\n{1}".format(stdout, stderr)
 
@@ -456,6 +461,43 @@ def test_pytest_plugins_declaration_fails_when_twisted_is_missing(tmpdir):
     assert "1 passed" not in combined
     assert _REQUIRES_TWISTED in combined
     assert "install" in combined.lower()
+
+
+def test_unhashable_plugin_does_not_abort_when_twisted_is_missing(tmpdir):
+    blocker = _blocker(tmpdir)
+    _write(tmpdir.join("pytest.ini"), "[pytest]\n")
+    _write(
+        tmpdir.join("test_unrelated.py"),
+        """
+        def test_unrelated():
+            assert True
+        """,
+    )
+    script = tmpdir.join("invoke_unhashable_plugin.py")
+    _write(
+        script,
+        """
+        import pytest
+
+        class UnhashablePlugin(object):
+            __hash__ = None
+
+        args = ["-q", "test_unrelated.py"] + {0!r}
+        raise SystemExit(
+            pytest.main(args, plugins=[UnhashablePlugin()])
+        )
+        """.format(_disable_other_plugin_args()),
+    )
+    code, stdout, stderr = _run_python(
+        [str(script)],
+        cwd=str(tmpdir),
+        env=_child_env(tmpdir, blocker=blocker),
+    )
+    combined = _assert_plugin_did_not_abort(stdout, stderr)
+    assert code == 0, combined
+    assert "1 passed" in combined
+    assert _NOTICE in combined
+    assert "TypeError" not in combined
 
 
 def test_reactor_option_fails_when_twisted_is_missing(tmpdir):

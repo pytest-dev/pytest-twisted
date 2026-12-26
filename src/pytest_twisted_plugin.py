@@ -122,17 +122,6 @@ else:
             if name in _REQUESTED_NAMES:
                 return True
 
-        manager = getattr(config, "pluginmanager", None)
-        get_plugins = None
-        if manager is not None:
-            get_plugins = getattr(manager, "get_plugins", None)
-            if get_plugins is None:
-                get_plugins = getattr(manager, "getplugins", None)
-        if get_plugins is not None:
-            for plugin in get_plugins():
-                if _is_conftest_plugin(plugin) and _declares_twisted(plugin):
-                    return True
-
         getoption = getattr(config, "getoption", None)
         if getoption is None:
             return False
