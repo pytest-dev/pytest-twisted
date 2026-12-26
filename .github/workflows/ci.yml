@@ -179,11 +179,13 @@ jobs:
               implementation: pypy
             reactor:
               dependencies: qt
-          # Run the prerelease with the default and asyncio reactors on Linux.
+          # Keep Windows prerelease coverage focused on the asyncio reactor.
           - python:
               preview: true
             os:
               matrix: windows
+            reactor:
+              tox: default
           - python:
               preview: true
             reactor:
