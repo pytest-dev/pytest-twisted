@@ -2,8 +2,10 @@ include MANIFEST.in
 include LICENSE
 include README.rst
 include src/pytest_twisted/*.py
+include src/pytest_twisted_plugin.py
 include setup.cfg
 include setup.py
 include testing/conftest.py
 include testing/test_basic.py
+include testing/test_missing_twisted.py
 include tox.ini
