@@ -4,6 +4,7 @@ The pytest11 entry point is discovered for every pytest session. Those
 sessions include projects that do not use Twisted.
 """
 
+import inspect
 import os
 import re
 import subprocess
@@ -22,6 +23,11 @@ try:
 except ImportError:
     pkg_resources = None
 
+try:
+    from _pytest.fixtures import FixtureManager
+except ImportError:
+    FixtureManager = None
+
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SRC = os.path.join(_REPO_ROOT, "src")
 _TIMEOUT_SECONDS = 60
@@ -36,6 +42,17 @@ def _twisted_imports():
     except ImportError:
         return False
     return True
+
+
+def _pytest_hashes_registered_plugins():
+    """Return True when pytest stores registered plugins in a set."""
+    if FixtureManager is None:
+        return True
+    try:
+        source = inspect.getsource(FixtureManager.parsefactories)
+    except (OSError, TypeError):
+        return True
+    return "_holderobjseen" in source
 
 
 def _write(path, content):
@@ -463,6 +480,10 @@ def test_pytest_plugins_declaration_fails_when_twisted_is_missing(tmpdir):
     assert "install" in combined.lower()
 
 
+@pytest.mark.skipif(
+    _pytest_hashes_registered_plugins(),
+    reason="this pytest version requires plugin objects to be hashable",
+)
 def test_unhashable_plugin_does_not_abort_when_twisted_is_missing(tmpdir):
     blocker = _blocker(tmpdir)
     _write(tmpdir.join("pytest.ini"), "[pytest]\n")
