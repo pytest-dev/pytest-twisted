@@ -435,9 +435,6 @@ def init_asyncio_reactor():
         import asyncio
 
         def install_windows_selector():
-            if 'twisted.internet.reactor' in sys.modules:
-                raise error.ReactorAlreadyInstalledError()
-
             # Twisted needs a selector loop on Windows. Reuse a loop the
             # caller set, or create one without the deprecated policy API.
             try:
@@ -459,8 +456,14 @@ def init_asyncio_reactor():
 
         installer = install_windows_selector
 
+    def install():
+        # Twisted may register a new loop before detecting the duplicate.
+        if 'twisted.internet.reactor' in sys.modules:
+            raise error.ReactorAlreadyInstalledError()
+        installer()
+
     _install_reactor(
-        reactor_installer=installer,
+        reactor_installer=install,
         reactor_type=asyncioreactor.AsyncioSelectorReactor,
     )
 

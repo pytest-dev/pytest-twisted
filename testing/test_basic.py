@@ -984,6 +984,47 @@ def test_blockon_in_hook_with_asyncio(testdir, cmd_opts, request):
     assert_outcomes(rr, {"passed": 1})
 
 
+def test_asyncio_reactor_keeps_loop_after_early_install(
+    testdir, cmd_opts, request,
+):
+    skip_if_reactor_not(request, "asyncio")
+    conftest_file = """
+    import asyncio
+    import sys
+
+    import pytest
+    import pytest_twisted
+
+    first_loop = None
+
+    @pytest.hookimpl(tryfirst=True)
+    def pytest_configure(config):
+        global first_loop
+
+        pytest_twisted._use_asyncio_selector_if_required(config=config)
+        pytest_twisted.init_asyncio_reactor()
+
+        from twisted.internet import reactor
+
+        first_loop = reactor._asyncioEventloop
+
+    def pytest_sessionstart(session):
+        from twisted.internet import reactor
+
+        if sys.version_info < (3, 14):
+            # The public lookup can warn about an idle loop on Python 3.11.0.
+            loop = asyncio.get_event_loop_policy().get_event_loop()
+        else:
+            loop = asyncio.get_event_loop()
+        assert reactor._asyncioEventloop is first_loop
+        assert loop is first_loop
+    """
+    testdir.makeconftest(conftest_file)
+    testdir.makepyfile("def test_succeed():\n    pass\n")
+    rr = testdir.run(*cmd_opts, timeout=timeout)
+    assert_outcomes(rr, {"passed": 1})
+
+
 def test_wrong_reactor_with_asyncio(testdir, cmd_opts, request):
     skip_if_reactor_not(request, "asyncio")
     conftest_file = """
